@@ -82,8 +82,15 @@ test.describe('backoffice · gitlab guide dialog', () => {
         1,
       );
       await expect(gitlabGuide.stepItems.filter({ hasText: 'Settings, Webhooks, Add new webhook' })).toHaveCount(1);
-      await expect(gitlabGuide.stepItems.filter({ hasText: 'Push events' })).toHaveCount(1);
-      await expect(gitlabGuide.stepItems.filter({ hasText: 'Pipeline events' })).toHaveCount(1);
+      // "Push events" appears in step 5 (trigger list) and step 7 (the test), so these two are asserted by position.
+      const triggerStep = gitlabGuide.step(5);
+      await expect(triggerStep).toContainText('Push events (All branches)');
+      for (const name of ['Tag push events', 'Comments', 'Issues events', 'Merge request events', 'Pipeline events']) {
+        await expect(triggerStep).toContainText(name);
+      }
+      const testStep = gitlabGuide.step(7);
+      await expect(testStep).toContainText('Test, then Push events');
+      await expect(testStep).toContainText('HTTP 202');
       await expect(gitlabGuide.stepItems.filter({ hasText: 'SSL verification' })).toHaveCount(1);
       await expect(gitlabGuide.stepItems.filter({ hasText: 'HTTP 202' })).toHaveCount(1);
       await expect(gitlabGuide.stepItems.filter({ hasText: 'Repeat steps 3 to 7' })).toHaveCount(1);
@@ -110,7 +117,7 @@ test.describe('backoffice · gitlab guide dialog', () => {
       await gitlabGuide.showIntegration(org);
 
       await expect(gitlabGuide.placeholder).toHaveCount(0);
-      await expect(gitlabGuide.stepItems.filter({ hasText: `Done: GitLab · ${org}` })).toHaveCount(1);
+      await expect(gitlabGuide.stepItems.filter({ hasText: `Done: ${org}.` })).toHaveCount(1);
       await expect(gitlabGuide.url).toHaveValue(new RegExp(`${target.ingestPath}$`));
       await expect(gitlabGuide.secret).toHaveValue('');
       await gitlabGuide.showSecret.click();

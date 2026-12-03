@@ -61,6 +61,11 @@ export class GitlabGuide {
     return this.steps.getByRole('listitem');
   }
 
+  /** One step by its 1-based number; step texts overlap ("Push events" is in steps 5 and 7), so position is the stable key. */
+  step(number: number): Locator {
+    return this.stepItems.nth(number - 1);
+  }
+
   async expectOpen(): Promise<void> {
     await expect(this.dialog).toBeVisible();
     await expect(this.title).toHaveText('Connect GitLab');
