@@ -192,6 +192,14 @@ body{overflow-x:clip}
 .page>*,.panel,.two>*,.setup>*{min-width:0}
 .head p,.lede{overflow-wrap:anywhere}
 .copy input{min-width:0}
+.pager{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:-4px 0 14px;font-size:13px;color:var(--ink-soft)}
+.pager[hidden]{display:none}
+.pager .pg-range{margin-right:auto}
+.pager button{padding:3px 10px;font-size:13px}
+.pager button:disabled{opacity:.4;cursor:default;background:transparent}
+.pager label{display:flex;flex-direction:row;align-items:center;gap:6px;margin:0}
+.pager select{padding:2px 4px;font-size:13px}
+@media (max-width:760px){ .pager .pg-range{flex:1 0 100%;margin-right:0} .pager label{margin-left:auto} }
 @media (pointer:coarse){ button,select,input[type=text],input[type=email],input[type=password],input[type=number]{min-height:42px} input,select{font-size:16px} .switch button{min-height:38px;padding:3px 14px} }
 
 /* ---------- tablet: icon rail ---------- */
@@ -1297,8 +1305,26 @@ function fillFilters(){ const s=$('f-int'), v=s.value; s.innerHTML='<option valu
 const passes=ev=>(!$('f-int').value||ev.int===$('f-int').value)&&(!$('f-type').value||ev.type.startsWith($('f-type').value))&&(!$('f-st').value||ev.st===$('f-st').value)&&(!$('f-q').value||(ev.sum+ev.id+ev.type).toLowerCase().includes($('f-q').value.toLowerCase()));
 function evRow(ev,isNew){ const tr=document.createElement('tr'); tr.className='click'+(isNew?' new':''); tr.dataset.id=ev.id; const i=INTS.find(x=>x.id===ev.int);
   tr.innerHTML=`<td class="t" data-l="Time">${hhmmss(ev.at)}</td><td data-l="Integration"><span class="kind k-${ev.kind}" style="margin-right:6px"></span>${esc(i?i.name:ev.int)}</td><td class="t" data-l="Type">${esc(ev.type)}</td><td data-l="Summary">${esc(ev.sum)}</td><td data-l="Delivery"><span class="pill ${ev.st==='ok'?'ok':'bad'}"><i></i>${ev.st}</span></td>`; return tr; }
-function paintLog(){ const b=$('ev-body'); b.innerHTML=''; EVENTS.filter(passes).slice(0,80).forEach(ev=>b.append(evRow(ev))); }
-['f-int','f-type','f-st'].forEach(id=>$(id).onchange=paintLog); $('f-q').oninput=paintLog;
+/* Shared client-side pager: pager(name, tbody, render) adds a nav after the table panel (data-testid pager-NAME-*).
+   paint(items) clamps the page and calls render(slice); count(total) only refreshes the range/page text. */
+function pager(name,tbody,render){
+  const t='pager-'+name, nav=document.createElement('nav'); nav.className='pager'; nav.hidden=true; nav.setAttribute('aria-label',name+' pages'); nav.dataset.testid=t;
+  nav.innerHTML=`<span class="pg-range" data-testid="${t}-range" aria-live="polite"></span><button type="button" class="quiet" data-testid="${t}-prev">Previous</button><span data-testid="${t}-page"></span><button type="button" class="quiet" data-testid="${t}-next">Next</button><label>Rows <select data-testid="${t}-size">${[5,10,25,50].map(n=>`<option>${n}</option>`).join('')}</select></label>`;
+  tbody.closest('.panel').after(nav);
+  const q=k=>nav.querySelector(`[data-testid="${t}-${k}"]`), P={page:0,size:5,total:0,items:[]};
+  const pages=()=>Math.max(1,Math.ceil(P.total/P.size));
+  P.count=total=>{ P.total=total; P.page=Math.min(P.page,pages()-1); nav.hidden=!total; if(!total) return;
+    const a=P.page*P.size; q('range').textContent=`${a+1}–${Math.min(a+P.size,total)} of ${total}`; q('page').textContent=`Page ${P.page+1} of ${pages()}`;
+    q('prev').disabled=P.page===0; q('next').disabled=P.page>=pages()-1; };
+  P.paint=items=>{ P.items=items; P.total=items.length; P.page=Math.min(P.page,pages()-1); render(items.slice(P.page*P.size,(P.page+1)*P.size)); P.count(items.length); };
+  P.reset=()=>{ P.page=0; };
+  q('prev').onclick=()=>{ P.page--; P.paint(P.items); }; q('next').onclick=()=>{ P.page++; P.paint(P.items); };
+  q('size').onchange=e=>{ P.size=+e.target.value; P.page=0; P.paint(P.items); };
+  return P;
+}
+const evPager=pager('events',$('ev-body'),rows=>{ const b=$('ev-body'); b.innerHTML=''; rows.forEach(ev=>b.append(evRow(ev))); });
+function paintLog(){ evPager.paint(EVENTS.filter(passes)); }
+['f-int','f-type','f-st'].forEach(id=>$(id).onchange=()=>{ evPager.reset(); paintLog(); }); $('f-q').oninput=()=>{ evPager.reset(); paintLog(); };
 $('ev-pause').onclick=e=>{ paused=!paused; e.target.setAttribute('aria-pressed',paused); e.target.textContent=paused?'Resume stream':'Pause stream'; $('sse-pill').className='pill '+(paused?'off':'ok'); $('sse-pill').innerHTML='<i></i>'+(paused?'stream paused':'stream connected'); };
 $('ev-body').addEventListener('click',e=>{ const tr=e.target.closest('tr[data-id]'); if(!tr) return; const ev=EVENTS.find(x=>x.id===tr.dataset.id); if(!ev) return; const i=INTS.find(x=>x.id===ev.int);
   $('dr-title').textContent=ev.type; $('dr-kv').innerHTML=`<dt>Event id</dt><dd>${ev.id}</dd><dt>Integration</dt><dd>${esc(i?i.name:ev.int)}</dd><dt>Received</dt><dd>${new Date(ev.at).toISOString()} (${hhmmss(ev.at)} ${BO_TZF.label})</dd><dt>Delivery</dt><dd>${ev.st}${ev.err?' · '+ev.err:''}</dd>`;
@@ -1309,9 +1335,10 @@ $('dr-x').onclick=()=>$('drawer').classList.remove('on'); addEventListener('keyd
 const visSwitch=(kind,id,v,o={})=>`<span class="switch"${o.tid?` role="group" aria-label="Visibility of ${esc(o.label)}" data-testid="${o.tid}"`:''}>`+['public','hidden'].map(x=>`<button type="button" data-vis="${kind}:${esc(id)}:${x}" aria-pressed="${v===x}"${o.tid?` data-testid="${o.tid}-${x}"`:''}${o.off?` disabled aria-describedby="${o.desc}"`:''}>${x==='public'?'Public':'Hidden'}</button>`).join('')+'</span>';
 function demoSyncRepos(){ for(const i of INTS) for(const r of i.repos||[]){ const p=r.product&&PRODUCTS.find(x=>x.key===r.product); if(!p) continue; r.vis=p.vis; r.alias=p.alias;
     if(p.vis==='public') r.defaultAlias=r.name; if(p.vis==='hidden'&&r.defaultAlias===r.name&&/^Product [A-Z]$/.test(p.alias)) r.defaultAlias=p.alias; r.aliasCustom=p.vis==='hidden'&&p.alias!==r.defaultAlias; } }
+const orgPager=pager('orgs',$('org-body'),rows=>oaPaint($('org-body'),rows.join(''))), prodPager=pager('products',$('prod-body'),rows=>{ $('prod-body').innerHTML=rows.join(''); });
 function paintProducts(){
-  oaPaint($('org-body'),ORGS.map(o=>`<tr><td class="lead"><b style="font-weight:600">${esc(o.id)}</b></td><td data-l="Visibility">${visSwitch('org',o.id,o.vis)}</td><td data-l="Public name">${orgAliasField(o.id,'org-'+o.id,{compact:true,id:'oa-'+o.id})}</td><td class="small muted" data-l="Products">${PRODUCTS.filter(p=>p.org===o.id).map(p=>p.key).join(', ')}</td></tr>`).join(''));
-  $('prod-body').innerHTML=PRODUCTS.map(p=>{ const o=ORGS.find(o=>o.id===p.org), forced=!!o&&o.vis==='hidden'; return `<tr><td class="lead"><b style="font-weight:600">${p.key}</b></td><td class="small" data-l="Sources">${p.src}</td><td class="small" data-l="Org">${p.org?esc(p.org):'<span class="muted">—</span>'}</td><td data-l="Visibility">${forced?'<span class="pill off">hidden by its org</span>':visSwitch('prod',p.key,p.vis)}</td><td data-l="Public name"><input type="text" id="pa-${p.key}" data-alias="prod:${p.key}" value="${esc(p.alias)}" aria-label="Public name for ${p.key}" ${!forced&&p.vis==='public'?'disabled':''}></td><td data-l="Town building"><select id="ph-${p.key}" data-hall="${p.key}" aria-label="Town building for ${p.key}">${(p.hall&&!HALLS.includes(p.hall)?[...HALLS,p.hall]:HALLS).map(h=>`<option ${h===p.hall?'selected':''}>${esc(h)}</option>`).join('')}</select></td></tr>`; }).join('');
+  orgPager.paint(ORGS.map(o=>`<tr><td class="lead"><b style="font-weight:600">${esc(o.id)}</b></td><td data-l="Visibility">${visSwitch('org',o.id,o.vis)}</td><td data-l="Public name">${orgAliasField(o.id,'org-'+o.id,{compact:true,id:'oa-'+o.id})}</td><td class="small muted" data-l="Products">${PRODUCTS.filter(p=>p.org===o.id).map(p=>p.key).join(', ')}</td></tr>`));
+  prodPager.paint(PRODUCTS.map(p=>{ const o=ORGS.find(o=>o.id===p.org), forced=!!o&&o.vis==='hidden'; return `<tr><td class="lead"><b style="font-weight:600">${p.key}</b></td><td class="small" data-l="Sources">${p.src}</td><td class="small" data-l="Org">${p.org?esc(p.org):'<span class="muted">—</span>'}</td><td data-l="Visibility">${forced?'<span class="pill off">hidden by its org</span>':visSwitch('prod',p.key,p.vis)}</td><td data-l="Public name"><input type="text" id="pa-${p.key}" data-alias="prod:${p.key}" value="${esc(p.alias)}" aria-label="Public name for ${p.key}" ${!forced&&p.vis==='public'?'disabled':''}></td><td data-l="Town building"><select id="ph-${p.key}" data-hall="${p.key}" aria-label="Town building for ${p.key}">${(p.hall&&!HALLS.includes(p.hall)?[...HALLS,p.hall]:HALLS).map(h=>`<option ${h===p.hall?'selected':''}>${esc(h)}</option>`).join('')}</select></td></tr>`; }));
   const sample={id:'01JD3X9T2M8Q4W6Z7K5B',type:'issue.opened',int:'gh-sismedika',kind:'github',at:Date.now(),st:'ok',data:{org:'sismedika',repo:'sipreport',number:48,title:'Email bounces for director list'}};
   $('vis-raw').textContent='stored\n'+JSON.stringify(rawView(sample).data,null,2); $('vis-pub').textContent='public stream\n'+JSON.stringify(publicView(sample).data,null,2); }
 document.querySelector('[data-page=products]').addEventListener('click',e=>{ const v=e.target.dataset.vis; if(!v) return; const [kind,id,val]=v.split(':'); if(LIVE){ liveSave(kind,id,{visibility:val},id+' is now '+val+' in the town'); return; } const o=kind==='org'?ORGS.find(x=>x.id===id):PRODUCTS.find(x=>x.key===id); o.vis=val; if(kind==='org'){ if(!orgCustom(o)) o.alias=val==='public'?o.id:oaGenerated(o); } else if(val==='public') o.alias=o.key; else if(o.alias===o.key) o.alias='Product '+String.fromCharCode(65+PRODUCTS.indexOf(o)); demoSyncRepos(); oaRepaintAll(); toast((o.id||o.key)+' is now '+val+' in the town'); });
@@ -1378,7 +1405,7 @@ function ingest(ev){ const i=INTS.find(x=>x.id===ev.int); EVENTS.unshift(ev); if
   else { i.err++; i.lastErr=ev.at; }
   if(ev.kind==='github'&&i.repos&&ev.data){ const r=i.repos.find(x=>x.name===ev.data.repo); if(r){ if(ev.st==='ok'){ r.today++; r.last=ev.at; } else { r.rejected++; r.lastErr=ev.at; } } if(curPage==='owner'&&own===i){ paintOwnerHead(); paintOwnerTable(); } }
   paintTiles(); const tl=$('tail'); tl.prepend(tailRow(ev,true)); while(tl.children.length>14) tl.lastChild.remove();
-  if(passes(ev)){ const b=$('ev-body'); b.querySelector(':scope>tr.empty')?.remove(); b.prepend(evRow(ev,true)); while(b.children.length>80) b.lastChild.remove(); } }
+  if(passes(ev)){ const all=EVENTS.filter(passes); if(evPager.page===0){ const b=$('ev-body'); b.querySelector(':scope>tr.empty')?.remove(); b.prepend(evRow(ev,true)); while(b.children.length>evPager.size) b.lastChild.remove(); evPager.items=all; evPager.count(all.length); } else { evPager.items=all; evPager.count(all.length); } } }
 function tick(){ if(!paused&&!LIVE&&!$('app').hidden){ const live=INTS.filter(i=>i.state==='ok'); if(live.length) ingest(makeEvent(pick(live))); } setTimeout(tick,rnd(700,2100)); }
 setInterval(()=>{ buckets.shift(); buckets.push(0); },10000);
 setInterval(()=>{ document.querySelectorAll('[data-ago]').forEach(el=>{ const i=INTS.find(x=>x.id===el.dataset.ago); if(i) el.textContent=ago(lastOf(i)); }); document.querySelectorAll('[data-at]').forEach(el=>{ el.textContent=ago(+el.dataset.at); }); drawChart(); paintDb(); if(LIVE&&++statTick%5===0) refreshStats(); },1000);
