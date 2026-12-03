@@ -4,6 +4,7 @@ import { EventsPage } from './pages/events.page';
 import { GithubSetupPage } from './pages/github-setup.page';
 import { IntegrationsPage } from './pages/integrations.page';
 import { OwnerPage } from './pages/owner.page';
+import { ProductsPage } from './pages/products.page';
 import { LoginPage } from './pages/login.page';
 import { SettingsPage } from './pages/settings.page';
 import { SetupPage } from './pages/setup.page';
@@ -17,6 +18,7 @@ export class BackofficeApp {
   readonly events: EventsPage;
   readonly githubSetup: GithubSetupPage;
   readonly owner: OwnerPage;
+  readonly products: ProductsPage;
   readonly settings: SettingsPage;
 
   constructor(readonly page: Page) {
@@ -27,6 +29,7 @@ export class BackofficeApp {
     this.events = new EventsPage(page);
     this.githubSetup = new GithubSetupPage(page);
     this.owner = new OwnerPage(page);
+    this.products = new ProductsPage(page);
     this.settings = new SettingsPage(page);
   }
 }

@@ -20,6 +20,7 @@ test.describe('backoffice · event log', () => {
 
       await expectStatus(await ingestApi.send(gaos.ingestPath, buildGaosTask({ task }), { token: gaos.token }), 202);
 
+      await backoffice.events.search(task.title);
       const row = backoffice.events.row(task.title);
       await expect(row).toContainText('task.created');
       await expect(row).toContainText('ok');
@@ -42,6 +43,7 @@ test.describe('backoffice · event log', () => {
         422,
       );
 
+      await backoffice.events.filterIntegration(name);
       await expect(backoffice.events.row(name).filter({ hasText: 'rejected' })).toHaveCount(1);
     },
   );

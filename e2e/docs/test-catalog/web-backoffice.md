@@ -13,6 +13,7 @@
 - **US-BO-07** — As the admin I want to create named QA integrations and rename any integration in the page so that each deployment is recognisable.
 - **US-BO-08** — As the admin I want to set the public alias of an org in the page so that the town shows a friendly name.
 - **US-BO-09** — As the admin I want to set the town's timezone in Settings, with a live preview, so that the town shows local wall-clock times.
+- **US-BO-10** — As the admin I want the event log, the orgs table and the products table paged (5 rows by default) so that long lists stay readable.
 
 ## Test cases
 
@@ -67,3 +68,12 @@ One row per test case. `Done` is ☑ exactly when Status is `automated`. Scenari
 **Fixed bug (TC-BO-003).** `paintProducts()` in `src/backoffice.src.html` read `o.vis` for the product's org, and `o` was undefined for a product without an org (every GAOS product), so the live back-office failed to load. It is guarded now and TC-BO-001/010/020/021 run without `test.fail()`.
 | ☑ | TC-BO-070 | US-BO-09 | Given a stored timezone, when Settings opens, then the select has that zone and the preview reads "Now: HH:MM <label>" for it | + | E2E | P0 | automated | `tests/web/backoffice/timezone.spec.ts` |
 | ☑ | TC-BO-071 | US-BO-09 | Given Settings, when another zone is chosen and saved, then the preview updates and reads "(not saved)" until Save, the API has the zone and it survives a reload without the hint | + | E2E | P0 | automated | `tests/web/backoffice/timezone.spec.ts` |
+| ☑ | TC-BO-080 | US-BO-10 | Given 7 events matching a unique search, when the event log opens, then it shows 5 rows, range 1–5 of 7, Page 1 of 2, size 5 with options 5/10/25/50, newest first | + | E2E | P0 | automated | `tests/web/backoffice/pagination.spec.ts` |
+| ☑ | TC-BO-081 | US-BO-10 | Given 7 matching events, when Next then Previous is clicked, then page 2 shows the last 2 rows with Next disabled and page 1 returns with Previous disabled | + | E2E | P1 | automated | `tests/web/backoffice/pagination.spec.ts` |
+| ☑ | TC-BO-082 | US-BO-10 | Given the event log on page 2, when the page size is changed to 10, then it returns to page 1 and shows all 7 rows | + | E2E | P1 | automated | `tests/web/backoffice/pagination.spec.ts` |
+| ☑ | TC-BO-083 | US-BO-10 | Given the event log on page 2, when the delivery filter changes, then it returns to page 1 | + | E2E | P1 | automated | `tests/web/backoffice/pagination.spec.ts` |
+| ☑ | TC-BO-084 | US-BO-10 | Given the event log on page 2, when the search is narrowed to one event, then it returns to page 1 and shows 1 of 1 | + | E2E | P1 | automated | `tests/web/backoffice/pagination.spec.ts` |
+| ☑ | TC-BO-085 | US-BO-10 | Given the event log on page 2, when a live event arrives, then it stays on page 2 (6–8 of 8) and the new event is first on page 1 | + | E2E | P1 | automated | `tests/web/backoffice/pagination.spec.ts` |
+| ☑ | TC-BO-086 | US-BO-10 | Given at least 6 products, when Products opens, then 5 rows show with range, page and size 5; Next, Previous, a size change to page 1 and the disabled last page work | + | E2E | P0 | automated | `tests/web/backoffice/pagination.spec.ts` |
+| ☑ | TC-BO-087 | US-BO-10 | Given at least 6 orgs, when an org alias is saved on a later page, then the page does not change and the row keeps the alias and stays editable | + | E2E | P1 | automated | `tests/web/backoffice/pagination.spec.ts` |
+| ☑ | TC-BO-088 | US-BO-10 | Given at least 6 products, when a product on a later page is hidden, then the page does not change and its public name field becomes editable | + | E2E | P1 | automated | `tests/web/backoffice/pagination.spec.ts` |
