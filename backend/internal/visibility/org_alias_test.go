@@ -133,3 +133,35 @@ func TestTownOwnerNameUsesPublicAlias(t *testing.T) {
 		t.Fatalf("%+v", v.Owners)
 	}
 }
+
+func TestTownOwnerKind(t *testing.T) {
+	st := newStore(t)
+	st.CreateSecretIntegration("gitlab", "l", "lab-group", "s", "h")
+	st.CreateSecretIntegration("github", "g", "both", "s", "h")
+	st.CreateSecretIntegration("gitlab", "l2", "both", "s", "h")
+	st.RegisterProduct("lab-group", "api", "gitlab", false)
+	st.RegisterProduct("both", "web", "github", false)
+	st.RegisterProduct("plain", "x", "github", false)
+	v, _ := town(t, st)
+	got := map[string]string{}
+	for _, o := range v.Owners {
+		got[o.Name] = o.Kind
+	}
+	if got["lab-group"] != "gitlab" || got["both"] != "github" || got["plain"] != "" {
+		t.Fatalf("kinds %v", got)
+	}
+	h := store.Hidden
+	a := "Lab Crew"
+	if _, err := st.SetOrg("lab-group", &h, &a); err != nil {
+		t.Fatal(err)
+	}
+	v, _ = town(t, st)
+	for _, o := range v.Owners {
+		if o.Name == "lab-group" {
+			t.Fatal("hidden owner leaks its name")
+		}
+		if o.Name == "Lab Crew" && o.Kind != "gitlab" {
+			t.Fatalf("hidden owner kind %q", o.Kind)
+		}
+	}
+}

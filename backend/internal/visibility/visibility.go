@@ -216,6 +216,7 @@ type TownRepo struct {
 type TownOwner struct {
 	Name        string     `json:"name"`
 	Type        string     `json:"type"`
+	Kind        string     `json:"kind,omitempty"` // "github" or "gitlab": the webhook integration behind the owner
 	Hidden      bool       `json:"hidden"`
 	LastEventAt string     `json:"lastEventAt,omitempty"`
 	Repos       []TownRepo `json:"repos"`
@@ -245,11 +246,15 @@ func Town(r Resolver, orgs []store.Org, products []store.Product, integrations [
 	repoState := map[string]time.Time{} // org\x00repo -> newest RepoState.LastEventAt
 	typeOf := map[string]string{}
 	withGH := map[string]bool{}
+	kindOf := map[string]string{} // "github" wins when both kinds share an org, so the value is deterministic
 	for _, in := range integrations {
-		if in.Kind != "github" || in.Org == "" {
+		if !store.IsWebhookKind(in.Kind) || in.Org == "" {
 			continue
 		}
 		withGH[in.Org] = true
+		if kindOf[in.Org] == "" || in.Kind == "github" {
+			kindOf[in.Org] = in.Kind
+		}
 		if typeOf[in.Org] == "" {
 			typeOf[in.Org] = in.OwnerType
 		}
@@ -311,7 +316,7 @@ func Town(r Resolver, orgs []store.Org, products []store.Product, integrations [
 	byOrg := map[string]map[string]*acc{}
 	unowned := map[string]*acc{}
 	for _, p := range products {
-		if slices.Contains(p.Sources, "Animora") && !slices.Contains(p.Sources, "GitHub") {
+		if slices.Contains(p.Sources, "Animora") && !slices.Contains(p.Sources, "GitHub") && !slices.Contains(p.Sources, "GitLab") {
 			continue // Animora is a video studio, not a GitHub Valley gate or hall
 		}
 		if _, ok := orgByKey[p.Org]; p.Org == "" || !ok {
@@ -337,7 +342,7 @@ func Town(r Resolver, orgs []store.Org, products []store.Product, integrations [
 			typ = "" // the type of an alias would reveal a personal account
 		}
 		rs, last := flat(repos)
-		ow := TownOwner{Name: name, Type: typ, Hidden: hidden, Repos: rs}
+		ow := TownOwner{Name: name, Type: typ, Kind: kindOf[o.Key], Hidden: hidden, Repos: rs}
 		if !last.IsZero() {
 			ow.LastEventAt = last.UTC().Format(time.RFC3339)
 		}

@@ -65,6 +65,9 @@ ENV_FILE=.env.demo docker compose -p brain-town-demo --env-file .env.demo up -d 
   Unknown hosts get `444`. `/` keeps buffering off and a long read timeout, so the SSE streams
   `/events` and `/admin/events` stay open. Rate limits: pages and API 20 r/s per client IP
   (burst 60); `/ingest/` 100 r/s (burst 300), because platform servers may send in batches.
+  `/ingest/gitlab/` has its own location with `client_max_body_size 2m` (GitLab push payloads can pass nginx's 1 MB
+  default; the app accepts 2 MB). **The live edge on clino needs the same change** (copy the `location ^~ /ingest/gitlab/`
+  block from the reference file and reload nginx) before GitLab push payloads over 1 MB work; until then they get `413`.
 - **App host:** this repo is checked out to `~/devel/projects/brain-town`, with `.env.demo` and
   `.env.prod` (mode 600, never committed). Containers bind only to the WireGuard address.
 - **Database:** a shared ArcadeDB server with one database per tenant. Brain Town has its

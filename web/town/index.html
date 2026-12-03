@@ -350,7 +350,7 @@ const CONFIG = {
      gate.decided          {org,repo,number,title,decision:"approved"|"rejected"}
    GitHub (gh:true; made by fromPublic from source "github" envelopes, ids "gh-..."; see docs/integrations/github.md).
      org is the PUBLIC owner name: the org's alias when one is set (public or hidden owner), otherwise the real GitHub login for a public owner or a generated name ("Org A") for a hidden one; repo is the public repo name (the real name,
-     or the alias when hidden). In live mode org picks the owner's gate in GitHub Valley and repo its hall (see GitHub Valley below).
+     or the alias when hidden). In live mode org picks the owner's gate in Code Valley and repo its hall (see Code Valley below).
      org '' means a product with no owner (GAOS): it queues in the Pagoda Yard and its issues walk into the Backlog Pagoda.
      productName is the same public repo name; hidden events carry no titles.
      issue.opened          {org,repo,number,title,label:"issue"|"pr",labels:["#hex"],productName,hidden,gh}   one person
@@ -371,6 +371,13 @@ const CONFIG = {
      discussion.opened     {org,repo,number,title,...}                     guest at the Tea House
      discussion.answered   {org,repo,number,...}      discussion.commented {org,repo,number,count,...}
      repo.starred          {org,repo,count,total,ghOrg,...}                lanterns rise above the org gate
+   GitLab (gh:true, host:"gitlab"; made by fromPublic from source "gitlab" envelopes, ids "gl-..." and rollups "gl-roll-...";
+     see docs/integrations/gitlab.md). The server maps GitLab hooks onto the GitHub town types with identical data fields, so
+     fromGithub handles them and every event it makes carries host:"gitlab". org is the public top-level group or username,
+     repo the public project path (alias when private or internal). GitLab owners share Code Valley's gates with GitHub owners;
+     an owner seen with host "gitlab" (or listed with kind "gitlab" in GET /api/town) gets a small "GitLab" tag on its gate label.
+     GitLab sends only: issue.opened/assigned/closed, issue.commented, pr.opened/merged/closed/reviewed, ci.run, repo.pushed,
+     ref.created/deleted.
    Animora (anim:true; made by fromPublic from source "animora" envelopes; see docs/integrations/animora.md).
      platform is the vendor (youtube|facebook|instagram|tiktok). id is a correlation key (the video code, else the title, or the
      envelope id when hidden). Hidden events carry no title/channel: the town shows "Private video" and no channel chip.
@@ -394,7 +401,7 @@ const CONFIG = {
    Hydration: after /events first opens, the town reads /events?replay=100&kind=animora once and applies it silently (no pops, log lines, highlights or box cars).
    Live mode: the simulator's video data is cleared when the stream opens, then recent Animora history is replayed silently; GEN/YT/FB/IG/TT then show only Animora events.
    Issue and task events may also carry productName (shown instead of repo) and hidden:true.
-   GitHub Valley layout: sample layout (CONFIG.orgs, three compounds) while the simulator runs or no real owner is known yet; live layout
+   Code Valley layout: sample layout (CONFIG.orgs, three compounds) while the simulator runs or no real owner is known yet; live layout
    (one gate per real owner, built from GET /api/town and the first events) as soon as the stream is open and an owner is known.
    Live mode: once /events is open, only events flagged live:true (or local:true, staged by the
    town itself) pass the bus, so the simulator can never mix with the real stream.
@@ -434,7 +441,7 @@ document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==
    where payload is the emitter envelope as the server chose to publish it (hidden products masked).
    fromPublic(msg) returns an array of town events. The adapter does not place anything: a product keeps its
    public identity, org = the owner's public name ('' when it has none), repo = the public repo name
-   (the alias when the product is hidden). The town decides which gate and hall that is (GitHub Valley below). */
+   (the alias when the product is hidden). The town decides which gate and hall that is (Code Valley below). */
 const GAOS_STATE={backlog:'queued',ready:'queued',working:'progress','needs-you':'progress',blocked:'progress',review:'review',done:'closed',failed:'closed',canceled:'closed'};
 function makePublicAdapter(){
   const slotOf=new Map(), tasks=new Map(), seen=new Set(), gh=new Map(), prOf=new Map(); let extra=1000;
@@ -533,7 +540,8 @@ function makePublicAdapter(){
   return function fromPublic(msg){ if(!msg||typeof msg!=='object') return [];
     const env=(msg.payload&&typeof msg.payload==='object')?msg.payload:msg, type=env.type||msg.type, d=env.data||{}, out=[];
     if(env.id!=null){ const k=type+'|'+env.id; if(seen.has(k)) return []; seen.add(k); if(seen.size>4000) seen.delete(seen.values().next().value); }
-    if(msg.source==='github'||String(env.id).startsWith('gh-')) return fromGithub(env,type,d,out);
+    const src=msg.source, sid=String(env.id);
+    if(src==='github'||src==='gitlab'||sid.startsWith('gh-')||sid.startsWith('gl-')){ const r=fromGithub(env,type,d,out); if(src==='gitlab'||sid.startsWith('gl-')) for(const e of r) e.host='gitlab'; return r; }
     if(msg.source==='animora') return fromAnimora(env,type,d,out);
     switch(type){
       case 'product.upserted': break;
@@ -869,7 +877,7 @@ gate(17.9,25.4,'y','torii');
 for(const [x,y] of [[13.5,29.5],[17.4,29.4],[19.4,25.6],[23.6,25.5],[21.3,29.3],[13.5,31.5],[23.6,31.6],[21.3,35.3],[15.5,31.5]]) tree(x,y,'cherry');
 lantern(17.3,26.2); lantern(19.6,29.4); lantern(18.9,35.2);
 
-/* GitHub Valley (Chinese): three fixed gate plots that are bound at runtime to GitHub owners (see OWNERS below).
+/* Code Valley (Chinese): three fixed gate plots that are bound at runtime to GitHub owners (see OWNERS below).
    Everything is built once, here; binding an owner never adds closures to statics/GLOW/BLD, it only changes what the
    existing closures read (plot.owner, slot.repo) and their entrance envelopes (fx). */
 const easeOutQuint=t=>1-Math.pow(1-Math.min(1,Math.max(0,t)),5);
@@ -984,7 +992,7 @@ const PLOTS=PLOTAT.map(([bx,by],i)=>{
   S(bx+by+7.2,()=>{ box(bx+4.76,by+.1,.14,4.8,0,.4,wc,LIGHT); box(bx+.1,by+4.76,1.75,.14,0,.4,wc,LIGHT); box(bx+3.2,by+4.76,1.7,.14,0,.4,wc,LIGHT); });
   /* three hall slots; an unbound slot draws nothing and is neither labelled nor clickable */
   for(let j=0;j<3;j++){ const x=bx+SLOTX[j], y=by+.5, fx=mkFx(0); FXS=[org.fx,fx];
-    const p=B({id:'slot-'+i+'-'+j,name:'',label:false,nohit:true,district:'GitHub Valley',k:'cn',x,y,w:1.2,d:1.6,h:2.1,ov:.18,org:null,repo:null,bound:false,slot:j,fx,doorPt:[x+.6,y+2],visual:null,detail:null,desc:'',job:()=>p.visual,
+    const p=B({id:'slot-'+i+'-'+j,name:'',label:false,nohit:true,district:'Code Valley',k:'cn',x,y,w:1.2,d:1.6,h:2.1,ov:.18,org:null,repo:null,bound:false,slot:j,fx,doorPt:[x+.6,y+2],visual:null,detail:null,desc:'',job:()=>p.visual,
       live:()=>p.visual?`Working on #${p.visual.number}: ${p.visual.done||0}/${p.visual.total||'?'} tasks`:'Idle, waiting for the next issue'},cnHall);
     BLD.push(p); GLOW.push([p.cx+p.w*.3,p.cy+p.d*.3,(p.h||2)*.4,Math.max(26,p.w*13),'rgba(255,196,110,.5)',()=>p.bound]);
     p.gh=newGh(); S(p.cx+p.cy+.6,()=>drawHallGh(p)); S(p.cx+p.cy+1.65,()=>drawHallRail(p));
@@ -997,15 +1005,16 @@ const PLOTS=PLOTAT.map(([bx,by],i)=>{
     else { const q=P(c0,yy,1.34); ctx.beginPath(); ctx.arc(q[0],q[1],3.2,0,7); ctx.fillStyle=col; ctx.fill(); ctx.stroke(); } });
   FXS=null;
   /* the gate's own label (an owner, or "Vacant gate") */
-  org.ent={id:'org-vacant-'+i,name:'Vacant gate',full:'Vacant gate',label:true,major:false,district:'GitHub Valley',k:'cn',x:bx,y:by,w:5,d:5,h:.3,cx:bx+2.5,cy:by+3.9,labelZ:2.2,hitKey:-1,live:null,detail:null,
+  org.ent={id:'org-vacant-'+i,name:'Vacant gate',full:'Vacant gate',label:true,major:false,district:'Code Valley',k:'cn',x:bx,y:by,w:5,d:5,h:.3,cx:bx+2.5,cy:by+3.9,labelZ:2.2,hitKey:-1,live:null,detail:null,
     dyn:()=>{ const ow=org.owner; return ow?(org.waitOver?`${org.ent.name} · +${org.waitOver} waiting`:org.ent.name):'Vacant gate'; },
     pill:()=>{ const ow=org.owner; return ow&&!ow.hidden&&ow.type?(ow.type==='organization'?'org':'personal'):null; },
-    get desc(){ const ow=org.owner; if(!ow) return 'An empty gate. The next GitHub owner to send an event moves in here.';
-      const n=ow.repos.size, h=ow.halls.length, kind=ow.hidden||!ow.type?'GitHub owner':ow.type==='organization'?'GitHub organization':'Personal GitHub account';
+    host:()=>{ const ow=org.owner; return ow&&ow.hosts&&ow.hosts.has('gitlab')?'GitLab':null; },
+    get desc(){ const ow=org.owner; if(!ow) return 'An empty gate. The next GitHub or GitLab owner to send an event moves in here.';
+      const n=ow.repos.size, h=ow.halls.length, gl=ow.hosts.has('gitlab'), both=gl&&ow.hosts.has('github'), kind=both?'Code owner':gl?(ow.hidden||!ow.type?'GitLab owner':ow.type==='organization'?'GitLab group':'Personal GitLab account'):(ow.hidden||!ow.type?'GitHub owner':ow.type==='organization'?'GitHub organization':'Personal GitHub account');
       return kind+' · '+(n?`${n} repo${n===1?'':'s'}: ${h} hall${h===1?'':'s'}${n>h?`, ${n-h} more on the board`:''}`:'No repos yet')+'. Each person queueing inside the gate is one open issue; the halls at the back are its repos. Star lanterns rise above the gate.'; }};
   org.ent.fxs=[org.fx]; buildings.push(org.ent);
   /* "+n repos" board: stands where the left willow is, only while the owner has repos without a hall */
-  org.board={id:'board-'+i,name:'More repos',label:false,nohit:true,major:false,district:'GitHub Valley',k:'cn',x:bx+.35,y:by+4,w:.55,d:.25,h:.95,cx:bx+.62,cy:by+4.12,over:0,hitKey:-.5,
+  org.board={id:'board-'+i,name:'More repos',label:false,nohit:true,major:false,district:'Code Valley',k:'cn',x:bx+.35,y:by+4,w:.55,d:.25,h:.95,cx:bx+.62,cy:by+4.12,over:0,hitKey:-.5,
     dyn:()=>`${org.board.over>999?'999+':'+'+org.board.over} repos`,
     get desc(){ const ow=org.owner; return ow?`${ow.repos.size-ow.halls.length} more repo${ow.repos.size-ow.halls.length===1?'':'s'} of ${ow.name} have no hall. Their issues queue at the gate as usual and walk to this board.`:''; },
     detail:null};
@@ -1025,29 +1034,29 @@ YARD.route=()=>[[31.75,34.95],[33.5,34.95],[33.5,34.5]];
 YARD.exit=()=>[[33.5,34.95],[31.75,34.95]];
 YARD.back={multi:true,repo:'',visual:null,doorPt:[33.5,34.5],cx:33.5,cy:34.3,gh:newGh()};
 gate(31.05,32.7,'x','paifang',1.2);
-buildings.push({id:'yard',name:'Pagoda Yard',label:true,major:false,district:'GitHub Valley',k:'cn',x:31,y:32.7,w:.4,d:1.2,h:.4,cx:31.2,cy:33.3,labelZ:1.9,hitKey:-1,
+buildings.push({id:'yard',name:'Pagoda Yard',label:true,major:false,district:'Code Valley',k:'cn',x:31,y:32.7,w:.4,d:1.2,h:.4,cx:31.2,cy:33.3,labelZ:1.9,hitKey:-1,
   dyn:()=>YARD.waitOver?`Pagoda Yard · +${YARD.waitOver} waiting`:'Pagoda Yard',desc:'Products with no GitHub owner, such as GAOS tasks, queue at this gate and walk into the Backlog Pagoda.',
   live:()=>`${YARD.queue.length} waiting at the gate`+(YARD.waitOver?` · +${YARD.waitOver} more`:''),detail:{label:'Open the yard board',open:()=>openDetail('org','','board')}});
 const orgs=[...PLOTS,YARD];
 orgBy['']=YARD;
-const BACKLOG = B({id:'backlog',name:'Backlog Pagoda',label:true,district:'GitHub Valley',k:'cn',x:32.3,y:32,w:2.4,d:2.4,h:5,tiers:5,red:true,wall:K.cn.wall,roofc:K.cn.roof,
+const BACKLOG = B({id:'backlog',name:'Backlog Pagoda',label:true,district:'Code Valley',k:'cn',x:32.3,y:32,w:2.4,d:2.4,h:5,tiers:5,red:true,wall:K.cn.wall,roofc:K.cn.roof,
   desc:'Each closed issue is logged here. In the valley one issue is one person: they queue at their org gate until an agent takes them in.',live:()=>`${st.closed} closed · ${st.open} waiting · ★ ${townStars()}`},pagoda);
 
 /* Tea House: one guest per open GitHub discussion, seated at the table (see TEA below) */
 const TEA={seats:[[-.28,-.15],[.28,-.15],[-.28,.2],[.28,.2]],guests:[],wait:[],byKey:new Map(),arriving:0,answered:0,door:[35,36],entry:[35.3,36]};
 const TEAP={base:pal('#e8e6df'),wall:pal(K.cn.wall),roof:pal(K.cn.roof),wood:pal('#b99a77'),gold:pal('#dcae45')};
-const TEAH = B({id:'tea',name:'Tea House',label:true,district:'GitHub Valley',k:'cn',x:34.65,y:35,w:1.2,d:.9,h:2.2,door:TEA.door,entry:TEA.entry,
-  desc:'The tea house of GitHub Valley. Each guest at the table is one open discussion. Bubbles rise as people reply, and a guest bows and leaves once the discussion is answered.',
+const TEAH = B({id:'tea',name:'Tea House',label:true,district:'Code Valley',k:'cn',x:34.65,y:35,w:1.2,d:.9,h:2.2,door:TEA.door,entry:TEA.entry,
+  desc:'The tea house of Code Valley. Each guest at the table is one open discussion. Bubbles rise as people reply, and a guest bows and leaves once the discussion is answered.',
   live:()=>`${TEA.guests.length} at the table · ${TEA.wait.length} waiting · ${TEA.answered} answered today`},teaHouse);
 
 ponds.push([33.0,35.55,.4]); tree(31.5,31.6,'willow'); tree(35.3,33.5,'willow'); tree(31.45,35.65,'willow');
 
 /* Gate register: a signboard for every owner that has no gate. It lists all owners (see KIND.valley). */
 const placedCount=()=>PLOTS.reduce((n,o)=>n+(o.owner?1:0),0), unplacedCount=()=>Math.max(0,OWN.size-placedCount());
-const REG={id:'valley-register',label:true,district:'GitHub Valley',k:'cn',x:34.7,y:31.1,w:1.3,d:.9,h:1.6,cx:35.45,cy:31.55,labelZ:1.3,hitKey:-.5,
+const REG={id:'valley-register',label:true,district:'Code Valley',k:'cn',x:34.7,y:31.1,w:1.3,d:.9,h:1.6,cx:35.45,cy:31.55,labelZ:1.3,hitKey:-.5,
   get name(){ const n=unplacedCount(); return n?`${n>999?'999+':'+'+n} owners`:'Gate register'; }, get full(){ return 'Gate register'; }, get major(){ return unplacedCount()>0; },
-  desc:'The register of GitHub Valley. Only three owners fit inside the gates, the most recently active first; every other owner is listed here. Open it to see all of them.',
-  live:()=>`${OWN.size} GitHub owner${OWN.size===1?'':'s'} · ${placedCount()} at a gate`,detail:{label:'Open the gate register',open:()=>openDetail('valley',null,'board')}};
+  desc:'The register of Code Valley. Only three owners fit inside the gates, the most recently active first; every other owner is listed here. Open it to see all of them.',
+  live:()=>`${OWN.size} code owner${OWN.size===1?'':'s'} · ${placedCount()} at a gate`,detail:{label:'Open the gate register',open:()=>openDetail('valley',null,'board')}};
 buildings.push(REG);
 S(35.0+31.25+.5,()=>{ const wd=pal('#b99a77'), pn=pal('#f4ecd8'), n=unplacedCount();
   box(35.02,31.27,.07,.07,0,1.1,wd,LIGHT); box(35.83,31.27,.07,.07,0,1.1,wd,LIGHT);
@@ -1168,7 +1177,7 @@ const IG = B({id:'ig',name:'Instagram Company',label:true,major:true,district:'S
 const TT = B({id:'tt',name:'TikTok Company',label:true,major:true,district:'Social Row',k:'cn',x:37,y:8.5,w:2.7,d:2.7,h:3.1,tiers:2,red:true,wall:'#56606c',roofc:'#3cc8c2',detail:{label:'Open the TikTok upload room',open:()=>openDetail('plat','tiktok')},door:[38,12],entry:[38.4,11.6],
   desc:'Receives reels from the Video Generator by box car.',live:()=>VID.live?vidLabel('tiktok',1):`${plat.tiktok} reels received`},pagoda);
 const QA = B({id:'qa',name:'QA Lab',label:true,major:true,district:'Social Row',k:'jp',x:40.6,y:8.5,w:3.1,d:2.6,h:2.1,color:'#2f8f6b',door:[42,12],entry:[42.1,11.5],detail:{label:'Open the test runs',open:()=>openDetail('qa')},
-  desc:'The QA tool company. Every product has an automated browser script, written with Playwright, that a QA agent runs against it again and again. A failed run opens a bug in GitHub Valley.',live:()=>`${st.qaRuns} runs · ${st.qaFail} failed`},machiya);
+  desc:'The QA tool company. Every product has an automated browser script, written with Playwright, that a QA agent runs against it again and again. A failed run opens a bug in Code Valley.',live:()=>`${st.qaRuns} runs · ${st.qaFail} failed`},machiya);
 const PLAT={youtube:YT,facebook:FB,instagram:IG,tiktok:TT};
 
 townGate(2.4,23.9,'x','jv'); townGate(45.4,23.9,'x','eu'); townGate(35.9,44.6,'y','jp'); lantern(35.62,45.65); lantern(37.38,45.65);
@@ -1241,7 +1250,7 @@ const districts=[
   {name:'Town Park',at:[25.5,41.5],c:'#cfe3c2'},
   {name:'Social Row',at:[36,10.5],c:'#1877f2'},{name:'Video Generator',at:[15.5,15],c:'#e3bfae'},
   {name:'Castle',at:[24,6.5],c:K.eu.roof},{name:'Press Quarter',at:[18.5,18],c:K.eu.tint},{name:'LinkedIn Street',at:[30,18],c:K.ar.roof},
-  {name:'YouTube Company',at:[18.5,30],c:VERMILION},{name:'GitHub Valley',at:[30,30],c:K.cn.roof},{name:'Kampung',at:[8.5,21],c:K.jv.roof},
+  {name:'YouTube Company',at:[18.5,30],c:VERMILION},{name:'Code Valley',at:[30,30],c:K.cn.roof},{name:'Kampung',at:[8.5,21],c:K.jv.roof},
   {name:'Perumahan',at:[40,24],c:'#cfd3dc'},{name:'Countryside',at:[20,40.5],c:PADDY}];
 
 /* ============================================================
@@ -1437,7 +1446,7 @@ const React={
     const rt=p.multi?org.route(p):[[p.doorPt[0]+.45,p.doorPt[1]+.3]];
     a.back=()=>walk(a,[...rt.slice(0,-1).reverse(),org.gatePt],()=>travel(a,QA.door,[QA.entry],kill));
     travel(a,org.gate,[org.gatePt,...rt],()=>{ a.there=true; if(a.result) a.back(); }); },
-  'qa.run.finished'(ev){ const p=hallOf(ev), key=ev.org+'/'+ev.repo, a=qaAgents.get(key); st.qaRuns++; if(ev.failed){ st.qaFail++; if(Math.random()<.4) highlight('bad',`QA run failed on ${ev.repo}: ${short(ev.spec,26)}. A bug is on its way to GitHub Valley.`,p?p.cx:QA.cx,p?p.cy:QA.cy); }
+  'qa.run.finished'(ev){ const p=hallOf(ev), key=ev.org+'/'+ev.repo, a=qaAgents.get(key); st.qaRuns++; if(ev.failed){ st.qaFail++; if(Math.random()<.4) highlight('bad',`QA run failed on ${ev.repo}: ${short(ev.spec,26)}. A bug is on its way to Code Valley.`,p?p.cx:QA.cx,p?p.cy:QA.cy); }
     if(p) hpop(p,ev,2.9,ev.failed?'QA ✗ '+short(ev.spec,20):'QA ✓ '+ev.passed+'/'+ev.total,ev.failed?'#c8472f':'#2f8f6b');
     if(a){ qaAgents.delete(key); a.result=true; a.tag=ev.failed?'QA ✗':'QA ✓'; a.done=!ev.failed; if(a.there) a.back(); } },
   'site.visit'(ev){ const rec={id:ev.id,country:ev.country||'ID',want:ev.page||ev.landing||'home',prof:visitorProfile(ev)}; siteRec.set(ev.id,rec); siteArrive(rec); },
@@ -1845,7 +1854,7 @@ const SOWN=new Map(), LOWN=new Map(); let OWN=SOWN;           // displayed owner
 const VREG={v:0};                                                // version of the owner list (the register view re-renders on it)
 const VAL={live:false,switching:false,streamOpen:false,snapDone:false,api:false,buf:[],unowned:new Set(),fetching:false,timer:0,retry:0,again:false};
 const byLast=(a,b)=>{ const A=a.last||0, B=b.last||0; return A!==B?B-A:(a.name<b.name?-1:a.name>b.name?1:0); };   // newest first; no events last; ties by plain name order
-const mkOwner=(name,type,hidden,last)=>({name,type:hidden?'':(type||''),hidden:!!hidden,last:last||0,repos:new Map(),plot:null,sl:[null,null,null],halls:[],stars:{},born:performance.now()});
+const mkOwner=(name,type,hidden,last)=>({name,type:hidden?'':(type||''),hidden:!!hidden,last:last||0,repos:new Map(),plot:null,sl:[null,null,null],halls:[],stars:{},hosts:new Set(),born:performance.now()});
 function ensureRepo(ow,name,hidden,last){ let r=ow.repos.get(name); if(!r){ r={name,hidden:!!hidden,last:last||0,born:performance.now()}; ow.repos.set(name,r); }
   else { if(hidden!=null) r.hidden=!!hidden; if(last>r.last) r.last=last; } return r; }
 function assignInit(ow,keepOrder){ const rs=(keepOrder?[...ow.repos.values()]:[...ow.repos.values()].sort(byLast)).slice(0,3); ow.sl=[null,null,null]; ow.halls=rs.map(r=>r.name);
@@ -1906,6 +1915,7 @@ const rankedFixed=m=>[...m.values()];      // sample owners keep CONFIG order
 function noteUnowned(ev){ const n=ev.productName||ev.repo; if(n&&VAL.unowned.size<200) VAL.unowned.add(n); }
 function ownerFromEvent(ev){ const ms=Date.now(); let ow=LOWN.get(ev.org), fresh=false;
   if(!ow){ ow=mkOwner(ev.org); LOWN.set(ev.org,ow); fresh=true; }
+  if(ev.host) ow.hosts.add(ev.host); else if(ev.gh) ow.hosts.add('github');
   if(fresh) ow.evt=ms; ow.last=ms; const had=ow.repos.has(ev.repo), rp=ensureRepo(ow,ev.repo,ev.hidden,ms); rp.last=ms; if(!had) rp.evt=ms;
   if(VAL.live){ const org=ow.plot!=null?PLOTS[ow.plot]:null;
     if(fresh){ addHall(ow,ev.repo); const free=freePlot(); if(free) bindOwner(free,ow,{}); }
@@ -1923,7 +1933,7 @@ function finishSwitch(){
   OWN=LOWN; for(const ow of LOWN.values()){ ow.plot=null; assignInit(ow); }
   const inst=calm(); rankedOwners().slice(0,3).forEach((ow,i)=>bindOwner(PLOTS[i],ow,{instant:inst,noFade:true,delay:i*60}));
   VAL.live=true; VAL.switching=false; VREG.v++;
-  pendingLog.push([tzHM(Date.now()),{type:'town',title:`GitHub Valley now shows ${LOWN.size} GitHub owner${LOWN.size===1?'':'s'}.`}]);
+  pendingLog.push([tzHM(Date.now()),{type:'town',title:`Code Valley now shows ${LOWN.size} owner${LOWN.size===1?'':'s'}.`}]);
   const b=VAL.buf; VAL.buf=[]; for(const ev of b) bus.emit(ev); }
 /* /api/town: merge into the live owners. After the switch a repo or owner that is no longer listed (and is older than the request) is removed: privacy beats stability. */
 /* an owner or repo that a live event created less than 15 s before the request may simply not be in the snapshot yet */
@@ -1932,6 +1942,7 @@ function mergeTown(d,t0){ if(!d||typeof d!=='object') return; const names=new Se
   if(!TZQ&&typeof d.timezone==='string'&&validTz(d.timezone)&&d.timezone!==TZ) setTz(d.timezone);
   for(const o of Array.isArray(d.owners)?d.owners:[]){ if(!o||typeof o.name!=='string') continue; names.add(o.name);
     let ow=LOWN.get(o.name); const fresh=!ow; if(fresh){ ow=mkOwner(o.name); LOWN.set(o.name,ow); }
+    if(o.kind==='github'||o.kind==='gitlab') ow.hosts.add(o.kind);
     ow.hidden=!!o.hidden; ow.type=ow.hidden?'':(o.type||''); const l=Date.parse(o.lastEventAt); if(l>ow.last) ow.last=l;
     const rn=new Set(); for(const r of Array.isArray(o.repos)?o.repos:[]){ if(!r||typeof r.name!=='string') continue; rn.add(r.name); const had=ow.repos.has(r.name);
       ensureRepo(ow,r.name,r.hidden,Date.parse(r.lastEventAt)||0);
@@ -2009,7 +2020,7 @@ function hydrateVideo(url){ let es, qt, ht, over=false; const buf=[];
 function ghSnapshot(){ const o={video:videoSnapshot(),orgs:{},halls:{},tea:{seated:TEA.guests.length,waiting:TEA.wait.length,answered:TEA.answered},ghIssues:GH.issues.size,valley:{source:VAL.live?'live':'sample',owners:{},unowned:{products:[...VAL.unowned]}}};
   for(const org of orgs){ if(org.yard||!org.owner||orgBy[org.id]!==org) continue; o.orgs[org.id]={queue:org.queue.length,over:org.waitOver,stars:orgStars(org)};
     for(const p of org.products){ if(!p.bound) continue; const g=p.gh; o.halls[org.id+'/'+p.repo]={repo:g.name||p.repo,visual:p.visual?p.visual.number:null,lanterns:g.lan.filter(x=>!x.die).length,banners:g.ban.filter(x=>!x.die).length,carts:g.carts.map(c=>({run:c.run,status:c.st})),stamp:g.stamp?(g.stamp.ok?'approved':'changes'):null}; } }
-  for(const [n,ow] of OWN) o.valley.owners[n]={type:ow.hidden?'':ow.type,hidden:ow.hidden,placed:ow.plot!=null&&orgBy[n]===PLOTS[ow.plot],gate:ow.plot!=null&&orgBy[n]===PLOTS[ow.plot]?ow.plot:null,halls:[...ow.halls],over:Math.max(0,ow.repos.size-ow.halls.length)};
+  for(const [n,ow] of OWN) o.valley.owners[n]={type:ow.hidden?'':ow.type,host:ow.hosts.has('gitlab')?(ow.hosts.has('github')?'both':'gitlab'):'github',hidden:ow.hidden,placed:ow.plot!=null&&orgBy[n]===PLOTS[ow.plot],gate:ow.plot!=null&&orgBy[n]===PLOTS[ow.plot]?ow.plot:null,halls:[...ow.halls],over:Math.max(0,ow.repos.size-ow.halls.length)};
   return o; }
 window.brainTown={ connect(url){ return connectLive(url); }, emit:ev=>deliver({live:true,...ev}), config:CONFIG, fromPublic, snapshot:ghSnapshot,
   /* test hook: open a building detail (e.g. 'qa') and optionally a view tab (e.g. 'board') */
@@ -2414,10 +2425,10 @@ const KIND={
   yt:{store:()=>YTS,LH:540,get where(){ return VID.live?'Video Generator · Animora':'Video Generator · example factory'; },title:()=>'Video factory',views:[['people','People'],['queues','Board'],['steps','How a video is made']],draw:(...a)=>drawYtScene(...a),html:tab=>tab==='queues'?ytQueues():ytSteps(),
     intro:()=>VID.live?`<p class="lede">Each person is one Animora video. It writes its script, renders at the Render station, waits on the rack as a finished file, then leaves by box car for the platforms. Lanes are named after the channels on the floor. Point at anyone to see the title.</p><div class="legend"><span><i style="background:#8a929b"></i>other or private channels</span><span>paper: writing the script</span><span>reel: a rendered file</span></div>`
     :`<p class="lede">Each person is one video on its way through the generator. They wait in the article or topic queue, walk their channel’s row from station to station, wait for the publish slot, then leave by box car for the platforms. Point at anyone to see the title.</p><div class="legend">${CONFIG.channels.map(ch=>`<span><i style="background:${chColor(ch)}"></i>${esc(ch)}</span>`).join('')}<span>white sheet: from an article</span><span>yellow note: from a topic</span><span>grey helper: creator studio on a reel</span></div>`},
-  org:{store:()=>GH,where:'GitHub Valley · org',title:()=>{ const ov=orgView(detail.id); return ov.yard?'Pagoda Yard':detail.id+' · '+ov.all+' repo'+(ov.all===1?'':'s'); },views:[['people','People'],['board','Board']],draw:(...a)=>drawOrgScene(...a),html:()=>orgBoard(detail.id),
+  org:{store:()=>GH,where:'Code Valley · org',title:()=>{ const ov=orgView(detail.id); return ov.yard?'Pagoda Yard':detail.id+' · '+ov.all+' repo'+(ov.all===1?'':'s'); },views:[['people','People'],['board','Board']],draw:(...a)=>drawOrgScene(...a),html:()=>orgBoard(detail.id),
     get LH(){ const ov=orgView(detail.id), n=Math.max(1,Math.min(3,ov.repos.length)); return 250+220*(n-1)+(ov.all>ov.repos.length?30:0); },
     intro:()=>`<p class="lede">Each person is one issue. They come in through the gate, queue for their repo’s agent, stand at the workshop while the tasks tick off, walk the three pull request checks, then leave merged. Point at anyone to see the issue.</p><div class="legend"><span><i style="background:${LABELC.bug}"></i>bug</span><span><i style="background:${LABELC.feature}"></i>feature</span><span><i style="background:${LABELC.chore}"></i>chore</span><span><i style="background:#6f8fb3"></i>agent</span></div>`},
-  valley:{store:()=>VREG,LH:0,where:'GitHub Valley · gate register',title:()=>OWN.size+' owner'+(OWN.size===1?'':'s'),views:[['board','Board']],draw:()=>{},html:()=>valleyBoard(),intro:()=>''},
+  valley:{store:()=>VREG,LH:0,where:'Code Valley · gate register',title:()=>OWN.size+' owner'+(OWN.size===1?'':'s'),views:[['board','Board']],draw:()=>{},html:()=>valleyBoard(),intro:()=>''},
   li:{store:()=>LIS,LH:470,where:'LinkedIn Street · LinkedIn Hall',title:()=>'Article schedule',views:[['people','People'],['board','Board']],draw:(...a)=>drawLiScene(...a),html:()=>liBoard(),
     intro:()=>`<p class="lede">Each person is one article. It is drafted at the Article Bureau, joins the line with its posting slot on the tag, and at that slot is pinned on the LinkedIn Street board. One post goes out every three hours, oldest first.</p>`},
   site:{store:()=>SITE,LH:480,where:'Kampung · mfardiansyah.id',title:()=>'Visitors on the site',views:[['people','People'],['board','Board']],draw:(...a)=>drawSiteScene(...a),html:()=>siteBoard(),
@@ -2425,7 +2436,7 @@ const KIND={
   plat:{store:()=>({v:PLS.v+'|'+YTS.v+'|'+tzDay(Date.now())+'|'+TZ}),LH:600,where:'Platform company · upload room',title:()=>PNAME[detail.id]+' · reels in, posts out',views:[['people','People'],['channels','Channels'],['board','Board']],draw:(...a)=>drawPlatScene(...a),html:tab=>tab==='channels'?platChannels(detail.id):platBoard(detail.id),
     intro:()=>`<p class="lede">Each person is one finished video that arrived by box car from the Video Generator. They pass the format check, get a caption and tags, wait for a slot, upload, and then appear on the phone as a live reel. Point at anyone to see the title. Below the room, each channel has its own influencer and a stack of tickets: its waiting list.</p><div class="legend">${(()=>{ const l=channelsFor(detail.id); return l.slice(0,6).map(ch=>`<span><i style="background:${ch.color}"></i><bdi>${esc(ch.name)}</bdi></span>`).join('')+(l.length>6?`<span>+${l.length-6} more</span>`:''); })()}<span data-testid="plat-tz-legend">times in ${esc(TZF.label)}</span></div>`},
   qa:{store:()=>QAS,LH:520,where:'Social Row · QA Lab',title:()=>'Automated test runs',views:[['people','People'],['board','Board']],draw:(...a)=>drawQaScene(...a),html:()=>qaBoard(),
-    intro:()=>`<p class="lede">Each row is one product and its QA bot running a Playwright script in a browser. The agent walks the six steps, each pad turns green or red, and the result is filed at the report desk. A failed run opens a bug for that product in GitHub Valley.</p><div class="legend">${PLOTS.filter(o=>o.owner).map(o=>`<span><i style="background:${orgColor(o.id)}"></i>${esc(cut(o.id))}</span>`).join('')}<span><i style="background:#9ccfb5"></i>other owners</span><span><i style="background:#cfd3d6"></i>no owner</span><span><i style="background:#2f8f6b"></i>step passed</span><span><i style="background:#c8472f"></i>step failed</span></div>`},
+    intro:()=>`<p class="lede">Each row is one product and its QA bot running a Playwright script in a browser. The agent walks the six steps, each pad turns green or red, and the result is filed at the report desk. A failed run opens a bug for that product in Code Valley.</p><div class="legend">${PLOTS.filter(o=>o.owner).map(o=>`<span><i style="background:${orgColor(o.id)}"></i>${esc(cut(o.id))}</span>`).join('')}<span><i style="background:#9ccfb5"></i>other owners</span><span><i style="background:#cfd3d6"></i>no owner</span><span><i style="background:#2f8f6b"></i>step passed</span><span><i style="background:#c8472f"></i>step failed</span></div>`},
 };
 function renderDetail(force){ if(!detail) return; const kd=KIND[detail.kind], store=kd.store(); if(!force&&(store.v===detail.v||detail.tab==='people')) return; detail.v=store.v;
   let vh=null; if(detail.kind==='valley'){ vh=kd.html(detail.tab); if(!force&&vh===detail.h) return; }   // the register list is rewritten only when it changed
@@ -2448,9 +2459,9 @@ function renderDetail(force){ if(!detail) return; const kd=KIND[detail.kind], st
     body.innerHTML=vh!=null?vh:kd.html(detail.tab); if(vh!=null) detail.h=vh;
     if(fo){ const el=body.querySelector('[data-own="'+CSS.escape(fo)+'"]'); if(el) el.focus({preventScroll:true}); } } }
 function ago(ms){ if(!ms) return 'no events yet'; const s=Math.max(0,(Date.now()-ms)/1000); return s<60?'just now':s<3600?Math.floor(s/60)+' min ago':s<86400?Math.floor(s/3600)+' h ago':Math.floor(s/86400)+' d ago'; }
-function valleyBoard(){ const rows=rankedOwners(); if(!rows.length) return none('No GitHub owners yet. An owner appears with its first event.');
-  return `<p class="lede">Every GitHub owner the town knows, most recently active first. The first three stand at a gate; the rest wait here until a gate is free. Open one to see its board.</p><div class="own-list">`+rows.map(ow=>{ const placed=ow.plot!=null&&orgBy[ow.name]===PLOTS[ow.plot], n=ow.repos.size, ty=ow.hidden||!ow.type?'':ow.type==='organization'?'org':'personal';
-    return `<button class="own-row" data-own="${esc(ow.name)}"><span class="own-n">${esc(ow.name)}</span><span class="own-p">${ty?`<span class="chip">${ty}</span>`:''}</span><span class="own-c">${n} repo${n===1?'':'s'}</span><span class="own-t">${ago(ow.last)}</span><span class="own-g">${placed?'Gate '+(ow.plot+1):'Register'}</span></button>`; }).join('')+'</div>'; }
+function valleyBoard(){ const rows=rankedOwners(); if(!rows.length) return none('No code owners yet. An owner appears with its first event.');
+  return `<p class="lede">Every GitHub and GitLab owner the town knows, most recently active first. The first three stand at a gate; the rest wait here until a gate is free. Open one to see its board.</p><div class="own-list">`+rows.map(ow=>{ const placed=ow.plot!=null&&orgBy[ow.name]===PLOTS[ow.plot], n=ow.repos.size, ty=ow.hidden||!ow.type?'':ow.type==='organization'?'org':'personal';
+    return `<button class="own-row" data-own="${esc(ow.name)}"><span class="own-n">${esc(ow.name)}</span><span class="own-p">${ty?`<span class="chip">${ty}</span>`:''}${ow.hosts.has('gitlab')?'<span class="chip" data-testid="valley-host">GitLab</span>':''}</span><span class="own-c">${n} repo${n===1?'':'s'}</span><span class="own-t">${ago(ow.last)}</span><span class="own-g">${placed?'Gate '+(ow.plot+1):'Register'}</span></button>`; }).join('')+'</div>'; }
 $('d-body').addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-own]'); if(!b) return; detail={kind:'org',id:b.dataset.own,tab:'board',v:-1}; sceneReset(); renderDetail(true); });
 function liBoard(){ const all=[...LIS.items.values()], col=(stt,meta,emptyT)=>{ const l=all.filter(x=>x.state===stt).sort((a,b)=>stt==='published'?b.seq-a.seq:a.seq-b.seq); return l.length?l.map((it,i)=>`<article class="kc" style="border-left-color:#0a66c2"><div class="top">${stt==='scheduled'&&i===0?'<span class="chip next">next out</span>':''}</div><div class="t">${esc(it.title)}</div><div class="m">${meta(it)}</div></article>`).join(''):none(emptyT); };
   return `<p class="lede">Articles bound for LinkedIn. One post goes out every three hours, oldest first, so finished articles wait for their slot.</p>
@@ -2970,16 +2981,21 @@ function layoutLabels(){ const k=1/cam.z, placed=[], L=buildings.filter(b=>{ b._
     if(b.wreck) nm+=b.wreck.crewT?` · under repair ${Math.min(99,Math.floor((T-b.wreck.crewT)/b.wreck.dur*100))}%`:' · wrecked'; if(bz>0) nm+=` · ${bz} ${b.id==='gen'?'in production':'drafting'}`; else if(b.id==='gen'&&VID.live&&performance.now()-genState.last<6000) nm+=' · ✓ just rendered'; if(rc) nm+=rc.collab?' · ● REC + collab':' · ● REC'; if(jb&&jb.number!=null) nm+=` · #${jb.number} ${jb.done||0}/${jb.total||3}`;
     ctx.font=`${b.major?600:500} ${11*k}px "IBM Plex Sans"`; const nmW=ctx.measureText(nm).width, pl=b.pill?b.pill():null; let w=nmW+10*k; b._nw=nmW; b._lp=pl||null;
     if(pl){ ctx.font=`500 ${8.5*k}px "IBM Plex Mono"`; b._pw=ctx.measureText(pl).width+6*k; w+=6*k+b._pw; }
+    const ht=b.host?b.host():null; b._lt=ht||null; if(ht){ ctx.font=`500 ${8.5*k}px "IBM Plex Mono"`; b._hw=ctx.measureText(ht).width; b._lh=b._hw+9*k; w+=6*k+b._lh; }
     let x=s[0]-w/2, y=s[1]-h;
     for(let n=0;n<6;n++){ const hit=placed.find(r=>x<r[0]+r[2]+3*k&&x+w+3*k>r[0]&&y<r[1]+r[3]+3*k&&y+h+3*k>r[1]); if(!hit) break; y=hit[1]-h-4*k; }
     b._lr=[x,y,w,h]; b._ls=s; b._ln=nm; placed.push(b._lr); let under=false; for(const a of agents){ if(a.hidden||a.dead) continue; const q=P(a.x+(a.kind==='car'?(a.lx||0):a.ox),a.y+(a.kind==='car'?(a.ly||0):a.oy),0); if(q[0]>x-6&&q[0]<x+w+6&&q[1]>y+2&&q[1]<y+h+17){ under=true; break; } } b._al=(b._al??1)+((under?.3:1)-(b._al??1))*.18; }
   return L; }
 function label(b){ const fa=fxAlpha(b.fxs); if(fa<=.004) return; const k=1/cam.z, [x,y,w,h]=b._lr, s=b._ls; ctx.globalAlpha=(sel===b?1:b._al)*fa; ctx.strokeStyle=INK; ctx.lineWidth=1*k; ctx.beginPath(); ctx.moveTo(s[0],y+h); ctx.lineTo(s[0],s[1]+7*k); ctx.stroke(); ctx.beginPath(); ctx.arc(s[0],s[1]+7*k,1.6*k,0,7); ctx.fillStyle=INK; ctx.fill();
   ctx.font=`${b.major?600:500} ${11*k}px "IBM Plex Sans"`; ctx.textAlign='center'; ctx.fillStyle=sel===b?INK:'rgba(250,251,247,.96)'; ctx.fillRect(x,y,w,h); ctx.strokeRect(x,y,w,h); ctx.fillStyle=sel===b?'#fff':INK;
-  if(b._lp){ ctx.textAlign='left'; ctx.fillText(b._ln,x+5*k,y+h-4.6*k);   // owner name, then a pill: shape and word carry the type, not colour alone
-    const px=x+5*k+b._nw+6*k, ph=11*k, py=y+(h-ph)/2, org=b._lp==='org', inv=sel===b, fill=org?(inv?'#fff':INK):(inv?INK:'#fff'), ink=org?(inv?INK:'#fff'):(inv?'#fff':INK);
-    ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(px,py,b._pw,ph,2*k); else ctx.rect(px,py,b._pw,ph); ctx.fillStyle=fill; ctx.fill(); ctx.lineWidth=1*k; ctx.strokeStyle=org&&!inv?INK:(inv?'#fff':INK); ctx.stroke(); ctx.strokeStyle=INK;
-    ctx.font=`500 ${8.5*k}px "IBM Plex Mono"`; ctx.textAlign='center'; ctx.fillStyle=ink; ctx.fillText(b._lp,px+b._pw/2,py+ph-2.6*k); }
+  if(b._lp||b._lt){ ctx.textAlign='left'; ctx.fillText(b._ln,x+5*k,y+h-4.6*k); let cx=x+5*k+b._nw+6*k;   // owner name, then a type pill and a host tag: shape and word carry the meaning, not colour alone
+    if(b._lp){ const px=cx, ph=11*k, py=y+(h-ph)/2, org=b._lp==='org', inv=sel===b, fill=org?(inv?'#fff':INK):(inv?INK:'#fff'), ink=org?(inv?INK:'#fff'):(inv?'#fff':INK);
+      ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(px,py,b._pw,ph,2*k); else ctx.rect(px,py,b._pw,ph); ctx.fillStyle=fill; ctx.fill(); ctx.lineWidth=1*k; ctx.strokeStyle=org&&!inv?INK:(inv?'#fff':INK); ctx.stroke(); ctx.strokeStyle=INK;
+      ctx.font=`500 ${8.5*k}px "IBM Plex Mono"`; ctx.textAlign='center'; ctx.fillStyle=ink; ctx.fillText(b._lp,px+b._pw/2,py+ph-2.6*k); cx+=b._pw+6*k; }
+    if(b._lt){ const ph=11*k, py=y+(h-ph)/2, inv=sel===b; ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(cx,py,b._lh,ph,2*k); else ctx.rect(cx,py,b._lh,ph); ctx.fillStyle=inv?INK:'#fff'; ctx.fill();
+      ctx.save(); ctx.clip(); ctx.fillStyle='#e0691b'; ctx.fillRect(cx,py,3*k,ph); ctx.restore();
+      ctx.lineWidth=1*k; ctx.strokeStyle=inv?'#fff':INK; ctx.stroke(); ctx.strokeStyle=INK;
+      ctx.font=`500 ${8.5*k}px "IBM Plex Mono"`; ctx.textAlign='left'; ctx.fillStyle=inv?'#fff':INK; ctx.fillText(b._lt,cx+6*k,py+ph-2.6*k); } }
   else ctx.fillText(b._ln,x+w/2,y+h-4.6*k);
   ctx.globalAlpha=1; }
 function render(){

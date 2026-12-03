@@ -140,6 +140,7 @@ contract in `docs/integrations/` that you can copy for your own platforms.
 | **QA Tool** | The author's Playwright end-to-end testing tool. *Not open source yet; it will be released later.* | Each test run is a QA bot walking through its steps in the QA Lab, passing or failing each one. | [qa-tool.md](docs/integrations/qa-tool.md) |
 | **Animora** | The author's video studio: turns a script (naskah) into a rendered video and publishes it to YouTube, Facebook, Instagram and TikTok. | Rendered videos leave the Video Generator; published videos arrive at the YouTube, Facebook, Instagram or TikTok company, with schedules, failed publishes and newly connected accounts shown there too. Pushed by both Animora services, with a public `/feed.json` as pull fallback. | [animora.md](docs/integrations/animora.md) |
 | **GitHub** | Organisation webhooks, or one webhook per repo for a personal account, signed with a per-owner secret. No code in another repo. | Issues are people at the org gate in GitHub Valley, pull requests are scrolls, CI runs are carts with job boxes, discussions are guests at the Tea House and stars are lanterns. Bursts are grouped; private repos arrive hidden. | [github.md](docs/integrations/github.md) |
+| **GitLab** | Self-hosted GitLab CE/EE project webhooks with a Secret token Brain Town generates. No access token, no code in another repo. | Same Valley as GitHub: groups are gates, projects are halls, issues are people, merge requests are scrolls and pipelines are carts. Private and internal projects arrive hidden. | [gitlab.md](docs/integrations/gitlab.md) |
 
 Nothing in Brain Town is specific to these platforms: any system that can send an HTTP POST
 with the documented JSON can join the town.
@@ -158,7 +159,7 @@ env file (copy [`.env.example`](.env.example)):
 | `ARCADEDB_URL` | `http://127.0.0.1:2480` | ArcadeDB HTTP API. *For the planned backend.* |
 | `ARCADEDB_DATABASE` | `braintown` | Database name. |
 | `ARCADEDB_USER` / `ARCADEDB_PASSWORD` | | Database credentials. Keep them in the env file only. |
-| `BRAIN_TOWN_SECRET_KEY` | | 32 bytes, base64 (`openssl rand -base64 32`). Encrypts GitHub webhook secrets. Required in `prod`. |
+| `BRAIN_TOWN_SECRET_KEY` | | 32 bytes, base64 (`openssl rand -base64 32`). Encrypts GitHub and GitLab webhook secrets. Required in `prod`. |
 
 In the page itself, `CONFIG` (orgs, repos, channels, creators, `dayLength`) controls names and
 pacing.
@@ -203,6 +204,8 @@ Step-by-step, including redeploys: [`docs/deployment.md`](docs/deployment.md).
       discussions and stars.
 - [x] One GitHub integration per owner (personal account or organization), with per-repo hook events, an owner page
       in the back-office and an editable public name for hidden repos.
+- [x] GitLab project webhooks (`POST /ingest/gitlab/<integration-id>`): Secret-token auth, same town events and
+      rollups as GitHub, private and internal projects hidden.
 - [x] Feed puller for JSON Feed 1.1 (`site` and `animora` integrations with a `feedUrl`).
 - [x] Animora (`POST /ingest/animora/<integration-id>`): rendered, scheduled, published and failed videos and
       connected accounts from both Animora services, plus its `/feed.json` pulled as a fallback.

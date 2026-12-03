@@ -6,7 +6,7 @@ import { buildGithubScope, buildIssue, buildIssuesEvent, type GithubScope } from
 import { uniqueId } from '@utils/unique';
 import { Tag } from '@utils/tags';
 
-// The town draws one GitHub Valley gate per real owner from GET /api/town. The drawing itself is the designer's;
+// The town draws one Code Valley gate per real owner from GET /api/town. The drawing itself is the designer's;
 // these tests read the plain-data hook (town.home.valley()) and assert facts that hold for any hall cap. The valley has
 // 3 gate plots and placement depends on recent activity, so `placed` is not deterministic on the shared stack: tests
 // assert owner, type, halls and over (halls and over are defined for unplaced owners too).

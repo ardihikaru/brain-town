@@ -15,7 +15,7 @@ platform repos; this service only receives (see `integrations/`).
 | `PUBLIC_URL` | `http://127.0.0.1:8080` | `https://` turns on `Secure` cookies. |
 | `INGEST_RATE`, `INGEST_BURST` | `50`, `200` | Per-integration token bucket for ingest. |
 | `BRAIN_TOWN_MODE` | `demo` | Reported by `/api/admin/session`. |
-| `BRAIN_TOWN_SECRET_KEY` | empty | Base64 of exactly 32 bytes (`openssl rand -base64 32`); encrypts GitHub webhook secrets (AES-256-GCM). Required when `BRAIN_TOWN_MODE=prod`. Otherwise, when empty, a random key is generated per process (one warning is logged) and GitHub secrets created then stop working after a restart. Server-side env only. |
+| `BRAIN_TOWN_SECRET_KEY` | empty | Base64 of exactly 32 bytes (`openssl rand -base64 32`); encrypts GitHub and GitLab webhook secrets (AES-256-GCM). Required when `BRAIN_TOWN_MODE=prod`. Otherwise, when empty, a random key is generated per process (one warning is logged) and GitHub secrets created then stop working after a restart. Server-side env only. |
 
 ## Ingest
 
@@ -45,6 +45,16 @@ Animora events (`/ingest/animora/<id>`): `video.started`, `video.rendered`, `vid
 rebuilt as `{"id","type","at","product":"@animora-video","org","data"}` (`org` from the integration, when set). Contract:
 [`integrations/animora.md`](integrations/animora.md).
 
+### GitLab
+
+`POST /ingest/gitlab/<integration-id>` takes GitLab project webhooks (no bearer token): `X-Gitlab-Token` (the integration's
+`whsec_` secret), `X-Gitlab-Event`, `Idempotency-Key` (else `X-Gitlab-Event-UUID`) as the delivery id, and
+`Content-Type: application/json`. The route is more specific than `/ingest/{kind}/{id}` and wins. The payload is never
+stored. Responses: `202` accepted, ignored or skipped; `401` unknown or non-GitLab integration, or missing or wrong
+token; `409` delivery id already accepted; `413` over 2 MB; `415` not JSON; `422` missing `X-Gitlab-Event`, no delivery
+id, body not an object, no project, or group mismatch; `429`; `503`. Contract and event mapping:
+[`integrations/gitlab.md`](integrations/gitlab.md).
+
 ### GitHub
 
 `POST /ingest/github/<integration-id>` takes GitHub's own signed webhook deliveries (no bearer token):
@@ -68,7 +78,7 @@ Grouped events (comments, reviews, pushes, labels, stars, CI runs, ...) are merg
 
 ## Streams
 
-- `GET /events`: public. Accepted events only, masked. `Last-Event-ID` replays missed events. `?replay=N` (1 to 500) starts a new subscriber with the newest N events, oldest first (ignored when `Last-Event-ID` is sent); `?kind=github|gaos|qa|site|animora` keeps one source, for the replay and the live frames.
+- `GET /events`: public. Accepted events only, masked. `Last-Event-ID` replays missed events. `?replay=N` (1 to 500) starts a new subscriber with the newest N events, oldest first (ignored when `Last-Event-ID` is sent); `?kind=github|gitlab|gaos|qa|site|animora` keeps one source, for the replay and the live frames.
 - `GET /admin/events`: admin session. Every delivery, raw payload plus the public view.
 
 Public `qa` events (every `/events` frame, including `Last-Event-ID` replay, and the public view in `/admin/events`)
@@ -87,7 +97,7 @@ Masked snapshot the town page loads once to draw GitHub owners (gates) and their
 ```json
 {
   "owners": [
-    { "name": "ardihikaru", "type": "user", "hidden": false, "lastEventAt": "2026-11-23T08:00:00Z",
+    { "name": "ardihikaru", "type": "user", "kind": "github", "hidden": false, "lastEventAt": "2026-11-23T08:00:00Z",
       "repos": [ { "name": "brain-town", "hidden": false, "lastEventAt": "2026-11-23T08:00:00Z" },
                  { "name": "Product A", "hidden": true } ] }
   ],
@@ -95,10 +105,12 @@ Masked snapshot the town page loads once to draw GitHub owners (gates) and their
 }
 ```
 
-- `owners`: one per org that has a product or is the org of a `github` integration, sorted by `name`. `name` is
+- `owners`: one per org that has a product or is the org of a `github` or `gitlab` integration, sorted by `name`. `name` is
   the org's public name: its alias when the org is hidden, or public with a custom alias (see Masking), else the
   org key. `type` is the integration's `ownerType` (`user`,
   `organization`, or `""`); it is always `""` for hidden owners, since the type of an alias would reveal a personal account.
+  `kind` is `"github"` or `"gitlab"`, from the webhook integration whose org is the owner (omitted when there is
+  none; `"github"` when both kinds share the org). It reveals no name, so hidden owners keep it.
 - `repos` (and `unowned`, the products with no org): `name` is the public product name exactly as `/events`
   publishes it (alias when the product or its org is hidden). Repos sharing a public name inside one owner are
   merged, so a hidden org shows only distinct aliases. Sorted by `name`; arrays are never `null`.
@@ -135,10 +147,10 @@ Cookie session (`bt_session`, HttpOnly, SameSite=Strict). Bodies are JSON.
 | Method and path | Purpose |
 | --- | --- |
 | `POST /api/admin/login`, `/logout`; `GET /session` | Sign in (10 failures/min cap), out, check. |
-| `GET/POST /api/admin/integrations` | List (with today and rejected counts) or create (returns the token once). `kind` is `gaos`, `qa`, `site`, `animora` or `github`. A `github` create may carry `ownerType` (`user` or `organization`; anything else is `422`; ignored for other kinds). A `qa` create whose trimmed name equals another QA integration's name (case-insensitive) is `409` `{"error": "..."}`. |
-| `PATCH/DELETE /api/admin/integrations/{id}` | Rename, set org, set `ownerType` (`github` only, same validation), set `feedUrl` (https JSON Feed 1.1 URL of a `site` or `animora` integration, pulled every 5 minutes; empty disables), delete. Any kind can be renamed: `name` is trimmed, empty or over 80 characters is `422`, and a name another integration of the same kind already uses (trimmed, case-insensitive, excluding itself) is `409`; the same name on a different kind is fine. An unknown id is `404` first. A GitHub rename changes only the display name, never `org` or `ownerType`. Create keeps the `409` for `qa` only. |
-| `POST /api/admin/integrations/{id}/token` | Rotate the secret; the old one stops working. For a `github` integration this makes a new `whsec_` secret (returned in the same `token` field). |
-| `GET /api/admin/integrations/{id}/secret` | `github` only, `Cache-Control: no-store`: `{"secret":"whsec_…"}` so the setup page can show it again. `404` for an unknown id or another kind, `503` when it cannot be decrypted. |
+| `GET/POST /api/admin/integrations` | List (with today and rejected counts) or create (returns the token once). `kind` is `gaos`, `qa`, `site`, `animora`, `github` or `gitlab`. A `github` or `gitlab` create (a whsec_ secret, shown once) may carry `ownerType` (`user` or `organization`; anything else is `422`; ignored for other kinds). A `qa` create whose trimmed name equals another QA integration's name (case-insensitive) is `409` `{"error": "..."}`. |
+| `PATCH/DELETE /api/admin/integrations/{id}` | Rename, set org, set `ownerType` (`github` and `gitlab` only, same validation), set `feedUrl` (https JSON Feed 1.1 URL of a `site` or `animora` integration, pulled every 5 minutes; empty disables), delete. Any kind can be renamed: `name` is trimmed, empty or over 80 characters is `422`, and a name another integration of the same kind already uses (trimmed, case-insensitive, excluding itself) is `409`; the same name on a different kind is fine. An unknown id is `404` first. A GitHub rename changes only the display name, never `org` or `ownerType`. Create keeps the `409` for `qa` only. |
+| `POST /api/admin/integrations/{id}/token` | Rotate the secret; the old one stops working. For a `github` or `gitlab` integration this makes a new `whsec_` secret (returned in the same `token` field). |
+| `GET /api/admin/integrations/{id}/secret` | `github` and `gitlab` only, `Cache-Control: no-store`: `{"secret":"whsec_…"}` so the setup page can show it again. `404` for an unknown id or another kind, `503` when it cannot be decrypted. |
 | `GET /api/admin/products` | Orgs and products. |
 | `PUT /api/admin/orgs/{key}` | Body `{"visibility"?: "public"\|"hidden", "alias"?: string}`; `200` with the org. `alias` is trimmed. `""`, or the key (any case) on a public org, resets it: key when public, a generated `Org A` when hidden. Otherwise 1-60 characters from letters, digits, space and `. , ' & ( ) _ + - : # !`, else `422`; a hidden org's alias equal to its key is `422`. Names matching the generated pattern (`Org A`, `Org 123456`) are reserved and `422`. An alias equal (case-insensitive) to another org's alias or key is `409`. Visibility is applied first: hidden to public keeps a custom alias and resets a generated one to the key; public to hidden keeps a custom alias and turns alias=key into `Org A`. An unknown key is `404`, unless an integration names it as its org, in which case the org is created public (alias = key) and the change applied. Checks run under the store lock. |
 | `PUT /api/admin/products/{key}` | `visibility` (`public`/`hidden`), `alias`, `hall`. An empty (after trim) `alias` on a **hidden** product resets it to a generated default (`Product A`); on a public product it is ignored. |
@@ -166,7 +178,7 @@ diff, no PR body and no login in the frame. The contract is
 `docs/integrations/gaos-consumer.md`.
 
 Integration objects carry `events` (the events subscribed on a GitHub webhook, from its last `ping`; `[]` until
-then). `secretEnc` and `tokenHash` are never returned. A `github` integration has no token hash; its
+then; for GitLab, the `X-Gitlab-Event` values seen on authenticated deliveries, as GitLab has no ping). `secretEnc` and `tokenHash` are never returned. A `github` integration has no token hash; its
 `tokenHint` is the last 4 characters of the secret, and its `ingestPath` is `/ingest/github/<id>`.
 
 Integration objects also carry `ownerType` (`"user"`, `"organization"` or `""` while unknown; always present). It is set

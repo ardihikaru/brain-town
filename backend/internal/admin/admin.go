@@ -194,7 +194,7 @@ func (a *API) session(w http.ResponseWriter, r *http.Request) {
 
 // ---- integrations ----
 
-var kinds = map[string]bool{"github": true, "qa": true, "gaos": true, "site": true, "animora": true}
+var kinds = map[string]bool{"github": true, "gitlab": true, "qa": true, "gaos": true, "site": true, "animora": true}
 
 // repoRow is one repository of a GitHub integration in the admin list.
 type repoRow struct {
@@ -274,25 +274,26 @@ func (a *API) createIntegration(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if in.Kind == "github" && !store.ValidOwnerType(in.OwnerType) {
+	if store.IsWebhookKind(in.Kind) && !store.ValidOwnerType(in.OwnerType) {
 		fail(w, 422, "ownerType must be user or organization")
 		return
 	}
 	if !kinds[in.Kind] || strings.TrimSpace(in.Name) == "" || utf8.RuneCountInString(strings.TrimSpace(in.Name)) > 80 {
-		fail(w, 422, "kind must be github, qa, gaos, site or animora, and name is required")
+		fail(w, 422, "kind must be github, gitlab, qa, gaos, site or animora, and name is required")
 		return
 	}
 	if in.Kind == "qa" && a.nameTaken("qa", in.Name, "") {
 		fail(w, 409, "another QA integration already uses this name")
 		return
 	}
-	if in.Kind == "github" {
+	if store.IsWebhookKind(in.Kind) {
+		label := map[string]string{"github": "GitHub", "gitlab": "GitLab"}[in.Kind]
 		sealed, hint, plain, err := a.newWebhookSecret()
 		if err != nil {
-			fail(w, 503, "BRAIN_TOWN_SECRET_KEY is not configured, so GitHub secrets cannot be stored")
+			fail(w, 503, "BRAIN_TOWN_SECRET_KEY is not configured, so "+label+" secrets cannot be stored")
 			return
 		}
-		i := a.St.CreateSecretIntegration("github", strings.TrimSpace(in.Name), in.Org, sealed, hint)
+		i := a.St.CreateSecretIntegration(in.Kind, strings.TrimSpace(in.Name), in.Org, sealed, hint)
 		if in.OwnerType != "" {
 			i, _ = a.St.SetOwnerType(i.ID, in.OwnerType)
 		}
@@ -357,7 +358,7 @@ func (a *API) updateIntegration(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "no such integration")
 		return
 	}
-	if in.OwnerType != nil && i.Kind == "github" {
+	if in.OwnerType != nil && store.IsWebhookKind(i.Kind) {
 		i, _ = a.St.SetOwnerType(i.ID, *in.OwnerType)
 	}
 	writeJSON(w, 200, i)
@@ -384,12 +385,12 @@ func (a *API) newWebhookSecret() (sealed, hint, plain string, err error) {
 	return sealed, plain[len(plain)-4:], plain, nil
 }
 
-// revealSecret returns the GitHub webhook secret so the setup page can show and copy it again.
+// revealSecret returns the GitHub or GitLab webhook secret so the setup page can show and copy it again.
 func (a *API) revealSecret(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	i, ok := a.St.Lookup(r.PathValue("id"))
-	if !ok || i.Kind != "github" {
-		fail(w, 404, "no such GitHub integration")
+	if !ok || !store.IsWebhookKind(i.Kind) {
+		fail(w, 404, "no such GitHub or GitLab integration")
 		return
 	}
 	plain, err := secret.Open(a.Cfg.SecretKey, i.SecretEnc)
@@ -401,10 +402,10 @@ func (a *API) revealSecret(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) rotate(w http.ResponseWriter, r *http.Request) {
-	if i, ok := a.St.Lookup(r.PathValue("id")); ok && i.Kind == "github" {
+	if i, ok := a.St.Lookup(r.PathValue("id")); ok && store.IsWebhookKind(i.Kind) {
 		sealed, hint, plain, err := a.newWebhookSecret()
 		if err != nil {
-			fail(w, 503, "BRAIN_TOWN_SECRET_KEY is not configured, so GitHub secrets cannot be stored")
+			fail(w, 503, "BRAIN_TOWN_SECRET_KEY is not configured, so webhook secrets cannot be stored")
 			return
 		}
 		a.St.RotateSecret(i.ID, sealed, hint)

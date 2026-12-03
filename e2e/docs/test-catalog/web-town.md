@@ -7,12 +7,13 @@
 - **US-TOWN-01** — As a visitor I want the town to follow the live stream so that I see real work, not a demo.
 - **US-TOWN-02** — As the owner I want hidden products to stay private on the page so that titles never leak.
 - **US-TOWN-03** — As a visitor I want GitHub issues and comments to show in the live feed under the repo name, with private repos masked.
-- **US-TOWN-04** — As a visitor I want the GitHub Valley to show one gate per real GitHub owner, with hidden repos shown only as aliases.
+- **US-TOWN-04** — As a visitor I want Code Valley to show one gate per real GitHub or GitLab owner, with hidden repos shown only as aliases.
 - **US-TOWN-05** — As a visitor I want the QA Lab board grouped by QA tool so that I can tell the company runs from the personal ones.
 - **US-TOWN-06** — As a visitor I want the QA Lab board to show the public name of an org, not its key.
 - **US-TOWN-07** — As a visitor I want the video factory and the YouTube room to show Animora's videos, from rendered to live.
 - **US-TOWN-08** — As a visitor I want a header clock in the town's timezone so that every time I read is in one known zone.
 - **US-TOWN-09** — As a visitor I want each platform room to show its channels with their concepts and waiting lists in slot order.
+- **US-TOWN-10** — As a visitor I want GitLab activity in the feed and GitLab groups as gates in Code Valley, marked with their host.
 
 ## Test cases
 
@@ -45,3 +46,7 @@ One row per test case. `Done` is ☑ exactly when Status is `automated`. Scenari
 | ☑    | TC-TOWN-061 | US-TOWN-09 | Given ?tz=Asia/Makassar, when the Channels view opens, then the legend reads "times in WITA"                                                                                                                                                                       | +   | WEB   | P1  | automated | `tests/web/town/channels.spec.ts`           |
 | ☑    | TC-TOWN-062 | US-TOWN-09 | Given a hidden org, when it schedules a video, then the Channels view shows the private channel card with "Private video" and no title, channel or concept anywhere on the page                                                                                    | -   | E2E   | P0  | automated | `tests/web/town/channels.spec.ts`           |
 | ☑    | TC-TOWN-063 | US-TOWN-09 | Given the real Animora feed with a video of a konsep, when Brain Town pulls it, then the YouTube Channels view shows that concept as live on the channel card                                                                                                      | +   | E2E   | P1  | automated | `tests/web/town/animora-both-sides.spec.ts` |
+| ☑    | TC-TOWN-070 | US-TOWN-10 | Given the open town, when a GitLab issue is opened, then the feed shows issue.opened with the project name and number                                                                                                                                              | +   | E2E   | P0  | automated | `tests/web/town/gitlab-feed.spec.ts`        |
+| ☑    | TC-TOWN-071 | US-TOWN-10 | Given the open town, when a new GitLab group first delivers, then it gets a gate with host gitlab without a reload                                                                                                                                                 | +   | E2E   | P0  | automated | `tests/web/town/gitlab-feed.spec.ts`        |
+| ☑    | TC-TOWN-072 | US-TOWN-10 | Given a GitLab group that exists before load, when the town opens, then its gate has host gitlab and its type                                                                                                                                                      | +   | E2E   | P1  | automated | `tests/web/town/gitlab-feed.spec.ts`        |
+| ☑    | TC-TOWN-073 | US-TOWN-10 | Given a GitHub owner, when the town opens, then its gate has host github                                                                                                                                                                                           | +   | E2E   | P1  | automated | `tests/web/town/gitlab-feed.spec.ts`        |

@@ -182,7 +182,7 @@ func (a *API) consumerEvents(w http.ResponseWriter, r *http.Request) {
 func consumerFrame(e store.Event) map[string]any {
 	return map[string]any{
 		"seq": e.Seq, "id": e.ID, "type": e.Type, "source": e.Kind,
-		"at": e.At.UTC().Format(time.RFC3339),
+		"at":         e.At.UTC().Format(time.RFC3339),
 		"productKey": e.Product, "orgLogin": e.Org,
 		"payload": e.Raw,
 	}
