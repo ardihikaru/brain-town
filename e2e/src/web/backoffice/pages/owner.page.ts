@@ -16,6 +16,9 @@ export class OwnerPage extends BasePage {
   readonly addRepoPanel = this.page.getByTestId('add-repo-panel');
   readonly addRepoNames = this.page.getByTestId('add-repo-names');
   readonly addRepoScript = this.page.getByTestId('add-repo-script');
+  /** The Delete button of the owner page. */
+  readonly deleteButton = this.page.getByTestId('owner-delete');
+
   readonly showSecret = this.page.getByTestId('own-sec-show');
 
   async expectLoaded(): Promise<void> {
@@ -26,6 +29,11 @@ export class OwnerPage extends BasePage {
   async open(id: string): Promise<void> {
     await this.page.goto(`./#integration-${id}`);
     await this.expectLoaded();
+  }
+
+  /** Clicks Delete, answers the native confirm and returns its message. */
+  async delete(answer: 'accept' | 'dismiss'): Promise<string> {
+    return this.clickAnswering(this.deleteButton, answer);
   }
 
   row(repo: string) {

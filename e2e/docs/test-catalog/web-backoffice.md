@@ -15,6 +15,7 @@
 - **US-BO-09** — As the admin I want to set the town's timezone in Settings, with a live preview, so that the town shows local wall-clock times.
 - **US-BO-10** — As the admin I want the event log, the orgs table and the products table paged (5 rows by default) so that long lists stay readable.
 - **US-BO-11** — As the admin I want a Code hosting section with a GitLab add form, a setup guide dialog and a setup page so that I can connect GitLab project webhooks without guessing.
+- **US-BO-12** — As the admin I want to delete an integration from its card, owner page or setup page, after a confirm, so that a retired sender stops working at once.
 
 ## Test cases
 
@@ -95,3 +96,7 @@ One row per test case. `Done` is ☑ exactly when Status is `automated`. Scenari
 | ☑ | TC-BO-104 | US-BO-11 | Given a GitLab setup page, then it shows the Payload URL, a secret empty until Show that equals the revealed one, and the full guide | + | E2E | P0 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
 | ☑ | TC-BO-105 | US-BO-11 | Given the setup page, then the six event ticks start as not seen and the Push one ticks when a signed push arrives | + | E2E | P0 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
 | ☑ | TC-BO-106 | US-BO-11 | Given the setup page, when an http address is typed the link is refused, and with an https address and a project the link ends /<group>/<project>/-/hooks | - | E2E | P1 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-110 | US-BO-12 | Given a site integration with a working token, when Delete is confirmed on its card, then the confirm names it and mentions 401, the card goes with the toast "Integration deleted" and its token gets 401 | + | E2E | P0 | automated | `tests/web/backoffice/integration-delete.spec.ts` |
+| ☑ | TC-BO-111 | US-BO-12 | Given a QA card, when Delete is dismissed in the confirm, then no request is sent, the card stays and the integration still exists and accepts its token | - | E2E | P1 | automated | `tests/web/backoffice/integration-delete.spec.ts` |
+| ☑ | TC-BO-112 | US-BO-12 | Given a setup page, when Delete is confirmed, then the page ends on #integrations with the toast and the card is gone | + | E2E | P1 | automated | `tests/web/backoffice/integration-delete.spec.ts` |
+| ☑ | TC-BO-113 | US-BO-12 | Given a GitHub owner with a working webhook, when Delete is confirmed on its owner page, then the confirm mentions the webhook URL and secret and 401, the page ends on #integrations, the owner card is gone and a signed delivery gets 401 | + | E2E | P1 | automated | `tests/web/backoffice/integration-delete.spec.ts` |
