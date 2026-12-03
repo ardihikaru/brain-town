@@ -56,5 +56,6 @@ One row per test case. `Done` is ☑ exactly when Status is `automated`. Scenari
 | ☑    | TC-STR-092 | US-STR-11 | Given a private project, when an issue is opened, then the product shows an alias and the task has no title                                                                 | +   | API   | P0  | automated | `tests/api/stream/gitlab/gitlab-stream.spec.ts`        |
 | ☑    | TC-STR-093 | US-STR-11 | Given a subscriber, when a tag push, an issue note, an approval and a successful pipeline arrive, then each is pushed as its gl-roll- rollup with its data                  | +   | API   | P1  | automated | `tests/api/stream/gitlab/gitlab-stream.spec.ts`        |
 | ☑    | TC-STR-094 | US-STR-11 | Given a consumer scoped to kind gitlab, when a GitHub and a GitLab event arrive, then only the GitLab one is received                                                       | +   | API   | P1  | automated | `tests/api/stream/gitlab/gitlab-stream.spec.ts`        |
+| ☑    | TC-STR-095 | US-STR-11 | Given GitLab's Test > Push events sample, when it is delivered, then a gl-roll- repo.pushed rollup with four commits on master is pushed for the derived repo               | +   | API   | P0  | automated | `tests/api/stream/gitlab/gitlab-stream.spec.ts`        |
 
 TC-STR-031 is `wont`: it needs a 15 s idle wait per run for little value (the heartbeat is a fixed ticker).
