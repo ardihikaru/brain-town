@@ -1,6 +1,7 @@
 package gitlab
 
 import (
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -127,6 +128,9 @@ func mergeRequest(p map[string]any) ([]github.Contrib, string) {
 	}
 	pn, _ := github.Num(a, "iid")
 	data := map[string]any{"pr": pn}
+	if g := identity(p); g != nil {
+		data["gitlab"] = g
+	}
 	if iss, ok := github.ClosesIssue(str(a, "description")); ok {
 		data["issue"] = iss
 	}
@@ -143,10 +147,58 @@ func mergeRequest(p map[string]any) ([]github.Contrib, string) {
 	case "close":
 		return one(github.Contrib{Type: "pr.closed", Task: t, Data: data})
 	case "approval": // one user approves; "approved" means fully approved and would double-count
-		return one(github.Contrib{Type: "pr.reviewed", Task: t, Grouped: true, Subject: n,
-			Data: map[string]any{"pr": pn, "approved": 1, "changes": 0, "commented": 0}})
+		d := map[string]any{"pr": pn, "approved": 1, "changes": 0, "commented": 0}
+		if g := data["gitlab"]; g != nil {
+			d["gitlab"] = g
+		}
+		return one(github.Contrib{Type: "pr.reviewed", Task: t, Grouped: true, Subject: n, Data: d})
+	case "update": // only a draft turning ready counts: it is the moment the merge request opens for review
+		if turnedReady(p) {
+			data["draft"] = false
+			return one(github.Contrib{Type: "pr.opened", Task: t, Data: data})
+		}
 	}
 	return nil, ignored
+}
+
+// draftPrefix matches a title that marks a merge request as a draft.
+var draftPrefix = regexp.MustCompile(`(?i)^\s*(\[draft\]|\(draft\)|draft:|\[wip\]|wip:)`)
+
+// turnedReady is true when an update takes a merge request out of draft: changes.draft true to false, the legacy
+// changes.work_in_progress likewise, or a title that loses its Draft:/WIP: prefix.
+func turnedReady(p map[string]any) bool {
+	ch := obj(p, "changes")
+	for _, k := range []string{"draft", "work_in_progress"} {
+		c := obj(ch, k)
+		prev, ok1 := c["previous"].(bool)
+		cur, ok2 := c["current"].(bool)
+		if ok1 && ok2 && prev && !cur {
+			return true
+		}
+	}
+	t := obj(ch, "title")
+	return draftPrefix.MatchString(str(t, "previous")) && !draftPrefix.MatchString(str(t, "current")) && str(t, "current") != ""
+}
+
+// hostOf is the hostname of project.web_url (no scheme, no port), or "".
+func hostOf(proj map[string]any) string {
+	u, err := url.Parse(str(proj, "web_url"))
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Hostname())
+}
+
+// identity is data.gitlab of a merge request contribution: where the project lives, for the GAOS consumer. It is
+// nil unless host, path_with_namespace and a numeric project id are all present (GAOS refuses incomplete frames).
+func identity(p map[string]any) map[string]any {
+	proj := obj(p, "project")
+	host, pwn := hostOf(proj), str(proj, "path_with_namespace")
+	id, ok := github.Num(proj, "id")
+	if host == "" || pwn == "" || !ok {
+		return nil
+	}
+	return map[string]any{"host": host, "pathWithNamespace": pwn, "projectId": id}
 }
 
 func issue(p map[string]any) ([]github.Contrib, string) {

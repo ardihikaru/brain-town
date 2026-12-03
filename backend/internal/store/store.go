@@ -41,6 +41,7 @@ type Integration struct {
 	SecretEnc      string               `json:"secretEnc,omitempty"` // github only: AES-256-GCM sealed webhook secret; never sent by the admin API
 	Events         []string             `json:"events"`              // github only: events subscribed on the webhook, from the last ping
 	OwnerType      string               `json:"ownerType"`           // github only: "user" | "organization" | "" (unknown), adopted once from the payload
+	Instance       string               `json:"instance,omitempty"`  // gitlab only: host of the GitLab instance, adopted once from the first accepted delivery
 	Repos          map[string]RepoState `json:"-"`                   // github only: per-repo state, keyed by repo name; the admin list emits it as a sorted slice
 	CreatedAt      time.Time            `json:"createdAt"`
 	LastEventAt    time.Time            `json:"lastEventAt"`
@@ -444,6 +445,22 @@ func (st *Store) AdoptOwnerType(id, ownerType string) {
 		i.OwnerType = ownerType
 		st.qIntegration(i)
 	}
+}
+
+// AdoptInstance binds a gitlab integration to its GitLab host once; it returns the bound host, which is host
+// when the integration was unbound or already bound to it, and another host otherwise (the caller rejects).
+func (st *Store) AdoptInstance(id, host string) string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	i, ok := st.s.Integrations[id]
+	if !ok {
+		return host
+	}
+	if i.Instance == "" && host != "" {
+		i.Instance = host
+		st.qIntegration(i)
+	}
+	return i.Instance
 }
 
 // SetOwnerType overwrites the owner type of a github integration (admin only; "" clears it).

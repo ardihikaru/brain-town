@@ -140,7 +140,8 @@ note events; it is absent for repo-level events.
 | Merge Request Hook `merge` | `pr.merged` | `pr`, `issue` | |
 | Merge Request Hook `close` | `pr.closed` | `pr`, `issue` | |
 | Merge Request Hook `approval` (one user approves) | `pr.reviewed` | `pr`, `approved` (count) | G per MR |
-| Merge Request Hook `approved`, `unapproval`, `unapproved`, `update` | ignored | | |
+| Merge Request Hook `update` that turns a draft into a ready MR (`changes.draft` true to false, legacy `changes.work_in_progress`, or a title losing its `Draft:`/`WIP:` prefix) | `pr.opened` | `pr`, `draft` `false`, `issue`, `gitlab` | |
+| Merge Request Hook `approved`, `unapproval`, `unapproved`, any other `update` | ignored | | |
 | Issue Hook `open`, `reopen` | `issue.opened` | `labels` (colours only) | |
 | Issue Hook `close` | `issue.closed` | `reason` `completed` | |
 | Issue Hook `update` with a non-empty new assignee list | `issue.assigned` | | |
@@ -149,6 +150,20 @@ note events; it is absent for repo-level events.
 | Note Hook on a Commit or Snippet, a confidential or internal note, an edited note | ignored | | |
 | Pipeline Hook `success`, `failed`, `canceled` | `ci.run` | `run` (pipeline id), `status` (`passed`, `failed`; canceled counts as failed), `jobs` `{total, done, failed}` from `builds[]`, `pr` (merge request iid, when present), `workflow` (`object_attributes.name`, else `pipeline`) | G per run |
 | Pipeline Hook other statuses | ignored | | |
+
+### The `gitlab` data object and host pinning
+
+Every merge request event (`pr.opened`, `pr.merged`, `pr.closed`, `pr.reviewed`) also carries
+`data.gitlab = {"host", "pathWithNamespace", "projectId"}`: `host` is the hostname (no scheme, no port) of
+`project.web_url`, `pathWithNamespace` is `project.path_with_namespace` and `projectId` is `project.id` as a number.
+It is for the GAOS consumer, which routes a merge request back to its GitLab project. If any of the three is missing
+the object is left out. It is **never** in the public stream (`GET /events`, the admin views of it and the town API),
+for public and hidden products alike; only `GET /consumer/events` carries it.
+
+The integration is bound to one GitLab instance: the host of the first accepted delivery is stored as the
+integration's `instance` (read-only in the admin list) and a later delivery whose `project.web_url` host differs is
+`422` `delivery is for another GitLab instance` and recorded as rejected. A delivery for another group is still
+rejected as before.
 
 `approved` is GitLab's "fully approved" and is not mapped: counting it as well as `approval` would count one approval twice.
 A push that creates a branch and carries commits yields both `ref.created` and `repo.pushed`; each is its own rollup.
