@@ -30,13 +30,10 @@ var (
 	str = github.Str
 )
 
-// isBot reads the acting user: user.username / user_username, or user.bot.
+// isBot reads the acting user's username: user.username, else the flat user_username (push and tag hooks have no
+// user object). No GitLab payload has a bot flag; bot users are named project_<id>_bot_<hash> or group_<id>_bot_<hash>.
 func isBot(p map[string]any) bool {
-	u := obj(p, "user")
-	if github.Bool(u, "bot") {
-		return true
-	}
-	name := str(u, "username")
+	name := str(obj(p, "user"), "username")
 	if name == "" {
 		name = str(p, "user_username")
 	}
@@ -154,7 +151,7 @@ func mergeRequest(p map[string]any) ([]github.Contrib, string) {
 
 func issue(p map[string]any) ([]github.Contrib, string) {
 	a := obj(p, "object_attributes")
-	if v, _ := a["confidential"].(bool); v {
+	if v, _ := a["confidential"].(bool); v || str(p, "event_type") == "confidential_issue" {
 		return nil, ignored
 	}
 	n, t := iidTask(a, "issue")
@@ -176,7 +173,9 @@ func issue(p map[string]any) ([]github.Contrib, string) {
 
 func note(p map[string]any) ([]github.Contrib, string) {
 	a := obj(p, "object_attributes")
-	if str(a, "event_type") == "confidential_note" || github.Bool(a, "confidential") || github.Bool(obj(p, "issue"), "confidential") {
+	// GitLab sets the top-level event_type to confidential_note (the header stays Note Hook); internal is the current
+	// name for a confidential note. issue.confidential is an extra guard.
+	if str(p, "event_type") == "confidential_note" || github.Bool(a, "internal") || github.Bool(obj(p, "issue"), "confidential") {
 		return nil, ignored
 	}
 	if act := str(a, "action"); act != "" && act != "create" {

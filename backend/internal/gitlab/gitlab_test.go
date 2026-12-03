@@ -141,8 +141,21 @@ func (e *env) one(typ string) store.Event {
 
 func data(ev store.Event) M { return ev.Raw["data"].(M) }
 
-func project(path string, level int) M {
-	return M{"path": path, "path_with_namespace": "Acme/" + path, "visibility_level": level}
+// projectAt shapes the project object like the GitLab docs: no "path" key.
+func projectAt(pwn string, level int) M {
+	name := pwn[strings.LastIndex(pwn, "/")+1:]
+	return M{"id": 15, "name": name, "description": "", "web_url": "http://example.com/" + pwn, "avatar_url": nil,
+		"git_ssh_url": "git@example.com:" + pwn + ".git", "git_http_url": "http://example.com/" + pwn + ".git",
+		"namespace": "Acme", "visibility_level": level, "path_with_namespace": pwn, "default_branch": "main",
+		"ci_config_path": nil, "homepage": "http://example.com/" + pwn, "url": "git@example.com:" + pwn + ".git",
+		"ssh_url": "git@example.com:" + pwn + ".git", "http_url": "http://example.com/" + pwn + ".git"}
+}
+
+func project(name string, level int) M { return projectAt("Acme/"+name, level) }
+
+// user shapes the user object like the GitLab docs.
+func user(name string) M {
+	return M{"id": 1, "name": name, "username": name, "avatar_url": "http://example.com/a.png", "email": name + "@example.com"}
 }
 
 func TestToken(t *testing.T) {
@@ -311,13 +324,16 @@ func TestConfidentialNeverStored(t *testing.T) {
 		t.Errorf("confidential issue: %s", s)
 	}
 	for name, p := range map[string]M{
-		"event type":   {"object_attributes": M{"noteable_type": "Issue", "event_type": "confidential_note"}, "issue": M{"iid": 1}, "project": pr},
-		"note flag":    {"object_attributes": M{"noteable_type": "Issue", "confidential": true}, "issue": M{"iid": 1}, "project": pr},
+		"event type":   {"event_type": "confidential_note", "object_attributes": M{"noteable_type": "Issue"}, "issue": M{"iid": 1}, "project": pr},
+		"internal":     {"object_attributes": M{"noteable_type": "Issue", "internal": true}, "issue": M{"iid": 1}, "project": pr},
 		"issue is too": {"object_attributes": M{"noteable_type": "Issue"}, "issue": M{"iid": 1, "confidential": true}, "project": pr},
 	} {
 		if s := e.status("Note Hook", p); s != "ignored" {
 			t.Errorf("confidential note (%s): %s", name, s)
 		}
+	}
+	if s := e.status("Issue Hook", M{"event_type": "confidential_issue", "object_attributes": M{"iid": 2, "title": "Secret", "action": "open"}, "project": pr}); s != "ignored" {
+		t.Errorf("confidential_issue event type: %s", s)
 	}
 	e.co.FlushAll()
 	if n := len(e.events("")); n != 0 {
@@ -329,7 +345,7 @@ func TestOrg(t *testing.T) {
 	e := newEnv(t, "acme")
 	p := func(ns string) M {
 		return M{"object_attributes": M{"iid": 1, "title": "t", "action": "open"},
-			"project": M{"path": "r", "path_with_namespace": ns + "/r", "visibility_level": 20}}
+			"project": projectAt(ns+"/r", 20)}
 	}
 	if c, m := e.send("Issue Hook", p("other")); c != 422 || m["field"] != "organization" {
 		t.Errorf("mismatch: %d %v", c, m)
@@ -347,7 +363,7 @@ func TestOrg(t *testing.T) {
 	// Org unset: adopted from the first path segment (case kept), subgroup paths use the top group.
 	e2 := newEnv(t, "")
 	e2.ok("Issue Hook", M{"object_attributes": M{"iid": 1, "title": "t", "action": "open"},
-		"project": M{"path": "r", "path_with_namespace": "Group/sub/r", "visibility_level": 20}})
+		"project": projectAt("Group/sub/r", 20)})
 	if got, _ := e2.st.Lookup(e2.id); got.Org != "Group" {
 		t.Errorf("adopted org %q", got.Org)
 	}
@@ -365,9 +381,9 @@ func TestMissingProject(t *testing.T) {
 
 func TestHiddenLevels(t *testing.T) {
 	for name, proj := range map[string]M{
-		"private":  {"path": "secret-hall", "path_with_namespace": "Acme/secret-hall", "visibility_level": 0},
-		"internal": {"path": "secret-hall", "path_with_namespace": "Acme/secret-hall", "visibility_level": 10},
-		"missing":  {"path": "secret-hall", "path_with_namespace": "Acme/secret-hall"},
+		"private":  project("secret-hall", 0),
+		"internal": project("secret-hall", 10),
+		"missing":  func() M { p := project("secret-hall", 0); delete(p, "visibility_level"); return p }(),
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t, "")
@@ -440,5 +456,115 @@ func TestGitlabIdsAndRoutesStayApart(t *testing.T) {
 	}
 	if ev := e.one("issue.commented"); !strings.HasPrefix(ev.ID, "gl-roll-") {
 		t.Errorf("rollup id %q", ev.ID)
+	}
+}
+
+// documentedPush is the "Push events" sample from the GitLab webhook docs, verbatim. It is also what the
+// "Test > Push events" button sends.
+const documentedPush = `{"object_kind":"push","event_name":"push","before":"95790bf891e76fee5e1747ab589903a6a1f80f22","after":"da1560886d4f094c3e6c9ef40349f7d38b5d27d7","ref":"refs/heads/master","ref_protected":true,"checkout_sha":"da1560886d4f094c3e6c9ef40349f7d38b5d27d7","message":"Hello World","user_id":4,"user_name":"John Smith","user_username":"jsmith","user_email":"john@example.com","user_avatar":"https://s.gravatar.com/avatar/d4c74594d841139328695756648b6bd6?s=8://s.gravatar.com/avatar/d4c74594d841139328695756648b6bd6?s=80","project_id":15,"project":{"id":15,"name":"Diaspora","description":"","web_url":"http://example.com/mike/diaspora","avatar_url":null,"git_ssh_url":"git@example.com:mike/diaspora.git","git_http_url":"http://example.com/mike/diaspora.git","namespace":"Mike","visibility_level":0,"path_with_namespace":"mike/diaspora","default_branch":"master","ci_config_path":null,"homepage":"http://example.com/mike/diaspora","url":"git@example.com:mike/diaspora.git","ssh_url":"git@example.com:mike/diaspora.git","http_url":"http://example.com/mike/diaspora.git"},"commits":[{"id":"b6568db1bc1dcd7f8b4d5a946b0b91f9dacd7327","message":"Update Catalan translation to e38cb41.\n\nSee https://gitlab.com/gitlab-org/gitlab for more information","title":"Update Catalan translation to e38cb41.","timestamp":"2011-12-12T14:27:31+02:00","url":"http://example.com/mike/diaspora/commit/b6568db1bc1dcd7f8b4d5a946b0b91f9dacd7327","author":{"name":"Jordi Mallach","email":"jordi@softcatala.org"},"added":["CHANGELOG"],"modified":["app/controller/application.rb"],"removed":[]},{"id":"da1560886d4f094c3e6c9ef40349f7d38b5d27d7","message":"fixed readme","title":"fixed readme","timestamp":"2012-01-03T23:36:29+02:00","url":"http://example.com/mike/diaspora/commit/da1560886d4f094c3e6c9ef40349f7d38b5d27d7","author":{"name":"GitLab dev user","email":"gitlabdev@dv6700.(none)"},"added":["CHANGELOG"],"modified":["app/controller/application.rb"],"removed":[]}],"total_commits_count":4,"push_options":{},"repository":{"name":"Diaspora","url":"git@example.com:mike/diaspora.git","description":"","homepage":"http://example.com/mike/diaspora","git_http_url":"http://example.com/mike/diaspora.git","git_ssh_url":"git@example.com:mike/diaspora.git","visibility_level":0}}`
+
+func TestDocumentedPushSample(t *testing.T) {
+	e := newEnv(t, "")
+	if c, m := e.send("Push Hook", []byte(documentedPush)); c != 202 || m["status"] != "accepted" {
+		t.Fatalf("documented push: %d %v", c, m)
+	}
+	ev := e.one("repo.pushed")
+	if d := data(ev); d["commits"] != 4 || d["branch"] != "master" {
+		t.Errorf("push data: %v", d)
+	}
+	if p, ok := e.st.GetProduct("diaspora"); ev.Org != "mike" || ev.Product != "diaspora" || !ok || p.Visibility != store.Hidden {
+		t.Errorf("org/repo/hidden: %q %q %+v", ev.Org, ev.Product, p)
+	}
+	if got, _ := e.st.Lookup(e.id); got.Org != "mike" {
+		t.Errorf("adopted org %q", got.Org)
+	}
+
+	same := newEnv(t, "mike")
+	if c, m := same.send("Push Hook", []byte(documentedPush)); c != 202 {
+		t.Errorf("integration org mike: %d %v", c, m)
+	}
+	other := newEnv(t, "other")
+	if c, m := other.send("Push Hook", []byte(documentedPush)); c != 422 || m["field"] != "organization" {
+		t.Errorf("integration org other: %d %v", c, m)
+	}
+}
+
+func TestRepoDerivation(t *testing.T) {
+	push := func(pr M) M {
+		return M{"before": zeroSHA, "after": "abc", "ref": "refs/heads/main", "total_commits_count": 1, "user_username": "jsmith", "project": pr}
+	}
+	t.Run("nested subgroups", func(t *testing.T) {
+		e := newEnv(t, "")
+		e.ok("Push Hook", push(projectAt("satumedis/team/sub/satu-pharma", 20)))
+		ev := e.one("repo.pushed")
+		if ev.Org != "satumedis" || ev.Product != "satu-pharma" {
+			t.Errorf("org/repo: %q %q", ev.Org, ev.Product)
+		}
+	})
+	t.Run("one subgroup", func(t *testing.T) {
+		e := newEnv(t, "")
+		e.ok("Push Hook", push(projectAt("satumedis/team/satu-pharma", 20)))
+		ev := e.one("repo.pushed")
+		if ev.Org != "satumedis" || ev.Product != "satu-pharma" {
+			t.Errorf("org/repo: %q %q", ev.Org, ev.Product)
+		}
+	})
+	t.Run("path wins when present", func(t *testing.T) {
+		e := newEnv(t, "")
+		pr := projectAt("acme/last-seg", 20)
+		pr["path"] = "preferred"
+		e.ok("Push Hook", push(pr))
+		if ev := e.one("repo.pushed"); ev.Product != "preferred" || ev.Org != "acme" {
+			t.Errorf("org/repo: %q %q", ev.Org, ev.Product)
+		}
+	})
+	t.Run("nothing to derive from", func(t *testing.T) {
+		e := newEnv(t, "")
+		pr := projectAt("acme/r", 20)
+		delete(pr, "path_with_namespace")
+		c, m := e.send("Push Hook", push(pr))
+		if c != 422 || m["field"] != "project" || m["error"] != "project.path_with_namespace is required" {
+			t.Errorf("%d %v", c, m)
+		}
+		if rj := e.rejected(); len(rj) != 1 || !strings.Contains(fmt.Sprint(rj[0]), "project.path_with_namespace is required") {
+			t.Errorf("reject not recorded with the reason: %+v", rj)
+		}
+	})
+}
+
+func TestRealisticNoteAndBotShapes(t *testing.T) {
+	e := newEnv(t, "")
+	pr := project("r", 20)
+	note := func(extra M, attrs M, u M) M {
+		a := M{"id": 1, "note": "hi", "noteable_type": "Issue", "action": "create", "internal": false}
+		for k, v := range attrs {
+			a[k] = v
+		}
+		p := M{"object_kind": "note", "event_type": "note", "user": u, "project_id": 15, "project": pr, "repository": M{"name": "r"},
+			"object_attributes": a, "issue": M{"iid": 3, "title": "T", "confidential": false}}
+		for k, v := range extra {
+			p[k] = v
+		}
+		return p
+	}
+	if s := e.status("Note Hook", note(M{"event_type": "confidential_note"}, nil, user("alice"))); s != "ignored" {
+		t.Errorf("confidential note under Note Hook: %s", s)
+	}
+	if s := e.status("Note Hook", note(nil, M{"internal": true}, user("alice"))); s != "ignored" {
+		t.Errorf("internal note: %s", s)
+	}
+	if s := e.status("Note Hook", note(nil, nil, user("project_42_bot_3f9a1c2d7e"))); s != "skipped" {
+		t.Errorf("bot note by username: %s", s)
+	}
+	if s := e.status("Note Hook", note(nil, nil, user("alice"))); s != "accepted" {
+		t.Errorf("normal note: %s", s)
+	}
+	// Push and tag hooks have no user object: only user_username.
+	if !isBot(M{"user_username": "group_7_bot_ab12"}) || isBot(M{"user_username": "jsmith"}) || isBot(M{"user": M{"bot": true, "username": "x"}}) {
+		t.Error("isBot by flat username")
+	}
+	e.co.FlushAll()
+	if n := len(e.events("issue.commented")); n != 1 {
+		t.Errorf("want only the normal note stored, got %d", n)
 	}
 }

@@ -99,8 +99,8 @@ func TestApprovals(t *testing.T) {
 	if s := e.status("Merge Request Hook", ap(M{"username": "project_12_bot_abc"}, "approval")); s != "skipped" {
 		t.Errorf("project bot: %s", s)
 	}
-	if s := e.status("Merge Request Hook", ap(M{"username": "x", "bot": true}, "approval")); s != "skipped" {
-		t.Errorf("bot flag: %s", s)
+	if s := e.status("Merge Request Hook", ap(user("project_42_bot_3f9a1c2d7e"), "approval")); s != "skipped" {
+		t.Errorf("realistic bot username: %s", s)
 	}
 	if s := e.status("Merge Request Hook", ap(M{"username": "alice"}, "approved")); s != "ignored" {
 		t.Errorf("approved: %s", s)
@@ -185,5 +185,17 @@ func TestPipeline(t *testing.T) {
 	}
 	if runs[33]["status"] != "failed" {
 		t.Errorf("canceled run: %v", runs[33])
+	}
+}
+
+func TestPipelineNulls(t *testing.T) {
+	e := newEnv(t, "")
+	e.ok("Pipeline Hook", M{"object_kind": "pipeline", "object_attributes": M{"id": 40, "status": "success", "name": nil},
+		"merge_request": nil, "user": user("alice"), "project": project("r", 20), "commit": M{"id": "abc"},
+		"builds": []any{M{"id": 1, "status": "success"}}, "bridges": []any{}})
+	e.co.FlushAll()
+	d := data(e.one("ci.run"))
+	if d["workflow"] != "pipeline" || d["pr"] != nil || d["status"] != "passed" {
+		t.Errorf("null name and merge_request: %v", d)
 	}
 }

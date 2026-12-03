@@ -95,14 +95,16 @@ X-Gitlab-Instance: https://gitlab.example.com
 | `409` | The delivery id (`Idempotency-Key`, else `X-Gitlab-Event-UUID`) was already accepted for this integration. Grouped deliveries are claimed too. |
 | `413` | Body over 2 MB. |
 | `415` | Content type is not `application/json`. |
-| `422` | Missing `X-Gitlab-Event` (`field: X-Gitlab-Event`), no delivery id or one over 128 characters (`field: Idempotency-Key`), body not a JSON object (`field: body`), no `project.path` (`field: project`), or group mismatch (`field: organization`). |
+| `422` | Missing `X-Gitlab-Event` (`field: X-Gitlab-Event`), no delivery id or one over 128 characters (`field: Idempotency-Key`), body not a JSON object (`field: body`), no `project.path_with_namespace` (`field: project`), or group mismatch (`field: organization`). |
 | `429` | Over the per-integration rate (`INGEST_RATE`/`INGEST_BURST`, same bucket logic as the other sources). `Retry-After: 1`. |
 | `503` | Busy: more than 4 bodies are already being read and no slot freed within about 2 s (`Retry-After: 1`; the body was not read, GitLab retries). Also: `BRAIN_TOWN_SECRET_KEY` is not configured, so the secret cannot be decrypted. |
 
 **Org check.** The delivery's org is the first segment of `project.path_with_namespace` (case kept; a subgroup project
-uses its top group). If the integration has an org set, they must be equal (case-insensitive), otherwise
+uses its top group, so `satumedis/team/sub/satu-pharma` is org `satumedis`). If the integration has an org set, they must be equal (case-insensitive), otherwise
 `422 {"field":"organization"}`. If the integration has no org yet, the first accepted delivery sets it. The repo (town
-product) is `project.path`.
+product) is the last segment of `project.path_with_namespace` (`satu-pharma` in the example). Real GitLab payloads
+have no `project.path`; it is used only when a sender includes it, and then it wins. With neither, the delivery is
+`422 {"field":"project"}`.
 
 ## Storage and privacy
 
@@ -115,10 +117,12 @@ never reach the database or any stream. Event ids are `gl-<delivery id>` for sin
   missing level are all reported as `hidden`, so a new product is created hidden and its name is replaced by an alias on
   `/events`. After that, the back-office visibility wins. Hidden events lose `task.title` and the `data` fields `title`,
   `url`, `ref`, `label`, `branch`, `workflow`, `check`; colours and counts stay (same masking as GitHub).
-- **Confidential items.** A confidential issue, a note on a confidential issue, and `confidential_note` events are
-  answered `202 ignored` and never stored.
-- **Bots.** Note Hook and merge request `approval` deliveries from a user named `project_<n>_bot...` or `group_<n>_bot...`,
-  or flagged `bot`, are skipped (`202 skipped`). Bot issues and merge requests are kept.
+- **Confidential items.** A confidential issue (`object_attributes.confidential`, or a top-level `event_type` of
+  `confidential_issue`), a note whose top-level `event_type` is `confidential_note` (the header is still `Note Hook`),
+  an internal note (`object_attributes.internal`) and a note on a confidential issue are answered `202 ignored` and
+  never stored.
+- **Bots.** Note Hook and merge request `approval` deliveries from a user named `project_<n>_bot...` or `group_<n>_bot...`
+  (read from `user.username`, else `user_username`; GitLab sends no bot flag), are skipped (`202 skipped`). Bot issues and merge requests are kept.
 
 ## Event mapping
 
@@ -142,7 +146,7 @@ note events; it is absent for repo-level events.
 | Issue Hook `update` with a non-empty new assignee list | `issue.assigned` | | |
 | Issue Hook other updates, or a confidential issue | ignored | | |
 | Note Hook on an Issue or a MergeRequest | `issue.commented` | `count`; `task.kind` is `issue` or `pr` | G per task |
-| Note Hook on a Commit or Snippet, a confidential note, an edited note | ignored | | |
+| Note Hook on a Commit or Snippet, a confidential or internal note, an edited note | ignored | | |
 | Pipeline Hook `success`, `failed`, `canceled` | `ci.run` | `run` (pipeline id), `status` (`passed`, `failed`; canceled counts as failed), `jobs` `{total, done, failed}` from `builds[]`, `pr` (merge request iid, when present), `workflow` (`object_attributes.name`, else `pipeline`) | G per run |
 | Pipeline Hook other statuses | ignored | | |
 

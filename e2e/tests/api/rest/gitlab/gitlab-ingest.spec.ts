@@ -14,6 +14,8 @@ import {
 import { setupGitlab } from '@api/rest/gitlab/gitlab.setup';
 import { setupGithub } from '@api/rest/github/github.setup';
 import {
+  buildDocumentedPushSample,
+  buildGitlabBotUsername,
   buildGitlabIssue,
   buildGitlabMergeRequest,
   buildGitlabScope,
@@ -24,6 +26,7 @@ import {
   buildPipelineHook,
   buildPush,
   buildTagPush,
+  withoutPathWithNamespace,
   withoutVisibility,
   type GitlabPayload,
 } from '@data/factories/gitlab.factory';
@@ -156,7 +159,7 @@ test.describe('ingest · gitlab webhook', () => {
       const response = await gitlab.send(
         target.ingestPath,
         'Wiki Page Hook',
-        { object_kind: 'wiki_page', project: { path: uniqueId('project') } },
+        { object_kind: 'wiki_page', project: { path_with_namespace: `${uniqueId('group')}/${uniqueId('project')}` } },
         { secret: target.secret, idempotencyKey: uniqueId('delivery') },
       );
 
@@ -377,7 +380,7 @@ test.describe('ingest · gitlab webhook', () => {
     async ({ apiContextFor, adminApi, cleanup }) => {
       const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
       const scope = buildGitlabScope();
-      const bot = `project_${Math.floor(Math.random() * 9000) + 100}_bot_${uniqueId('token')}`;
+      const bot = buildGitlabBotUsername();
       const mr = buildGitlabMergeRequest();
 
       const note = await gitlab.send(
@@ -590,6 +593,83 @@ test.describe('ingest · gitlab webhook', () => {
 
       const list = await expectJson(await adminApi.listIntegrations(), IntegrationListSchema);
       expect(list.find((i) => i.id === target.id)?.events).toEqual(['Issue Hook']);
+    },
+  );
+
+  test(
+    "GitLab's own Test > Push events sample, with no project.path, is accepted (202) (TC-ING-104)",
+    { tag: [Tag.smoke] },
+    async ({ apiContextFor, adminApi, cleanup }) => {
+      const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
+      const sample = buildDocumentedPushSample(buildGitlabScope());
+
+      const response = await gitlab.send(target.ingestPath, 'Push Hook', sample, {
+        secret: target.secret,
+        idempotencyKey: uniqueId('delivery'),
+      });
+
+      expect(sample.project).not.toHaveProperty('path');
+      await expectJson(response, GitlabAcceptedSchema, 202);
+    },
+  );
+
+  test(
+    'a project in nested subgroups is keyed by its last segment under the top group (TC-ING-105)',
+    { tag: [Tag.regression] },
+    async ({ apiContextFor, adminApi, cleanup }) => {
+      const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
+      const scope = buildGitlabScope({ subgroups: [uniqueId('sub')] });
+
+      await expectJson(
+        await gitlab.send(target.ingestPath, 'Issue Hook', buildIssueHook(scope, 'open'), {
+          secret: target.secret,
+          idempotencyKey: uniqueId('delivery'),
+        }),
+        GitlabAcceptedSchema,
+        202,
+      );
+
+      const events = await expectJson(await adminApi.events({ integration: target.id }), AdminEventListSchema);
+      expect(events).toHaveLength(1);
+      expect(GitlabEnvelopeSchema.parse(events[0]?.raw)).toMatchObject({
+        org: scope.group,
+        product: { key: scope.project, name: scope.project, visibility: 'public' },
+      });
+    },
+  );
+
+  test(
+    'a project with no path_with_namespace and no path is refused (422, field project) (TC-ING-106)',
+    { tag: [Tag.regression] },
+    async ({ apiContextFor, adminApi, cleanup }) => {
+      const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
+      const payload = withoutPathWithNamespace(buildIssueHook(buildGitlabScope(), 'open'));
+
+      const response = await gitlab.send(target.ingestPath, 'Issue Hook', payload, {
+        secret: target.secret,
+        idempotencyKey: uniqueId('delivery'),
+      });
+
+      await expectError(response, 422, 'project');
+    },
+  );
+
+  test(
+    'a confidential note sent as Note Hook with event_type confidential_note is ignored (202) and not stored (TC-ING-107)',
+    { tag: [Tag.regression] },
+    async ({ apiContextFor, adminApi, cleanup }) => {
+      const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
+      const payload = buildNoteHook(buildGitlabScope(), 'Issue', buildGitlabIssue().iid, { confidential: true });
+
+      const response = await gitlab.send(target.ingestPath, 'Note Hook', payload, {
+        secret: target.secret,
+        idempotencyKey: uniqueId('delivery'),
+      });
+
+      expect(payload.event_type).toBe('confidential_note');
+      await expectJson(response, GitlabIgnoredSchema, 202);
+      const events = await expectJson(await adminApi.events({ integration: target.id }), AdminEventListSchema);
+      expect(events).toEqual([]);
     },
   );
 });
