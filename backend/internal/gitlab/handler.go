@@ -128,10 +128,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Org is the first segment of project.path_with_namespace (the group, or the user); the repo is project.path.
+	// Org is the first segment of project.path_with_namespace (the group, or the user). Real GitLab payloads carry no
+	// project.path, so the repo is the last segment of path_with_namespace (subgroups included); project.path is
+	// used only when a sender does include it.
 	proj := github.Obj(p, "project")
-	org, _, _ := strings.Cut(github.Str(proj, "path_with_namespace"), "/")
+	pwn := github.Str(proj, "path_with_namespace")
+	org, _, _ := strings.Cut(pwn, "/")
 	repo := github.Str(proj, "path")
+	if repo == "" {
+		repo = pwn[strings.LastIndex(pwn, "/")+1:]
+	}
 	if integ.Org != "" && org != "" && !strings.EqualFold(integ.Org, org) {
 		h.rejectRepo(iid, event, 422, "delivery is for another organisation", repo)
 		reply(w, 422, "this delivery is for another group than the integration's", "organization")
@@ -155,8 +161,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if repo == "" {
-		h.reject(iid, event, 422, "project.path is required")
-		reply(w, 422, "project.path is required", "project")
+		h.reject(iid, event, 422, "project.path_with_namespace is required")
+		reply(w, 422, "project.path_with_namespace is required", "project")
 		return
 	}
 	if cts[0].Grouped {
