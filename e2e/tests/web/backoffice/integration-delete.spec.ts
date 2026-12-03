@@ -3,6 +3,8 @@ import { expectError, expectJson, expectStatus } from '@api/core/assertions';
 import { IntegrationListSchema } from '@api/rest/admin/admin.schemas';
 import { buildQaRunStarted } from '@data/factories/qa.factory';
 import { buildSiteVisit } from '@data/factories/site.factory';
+import { setupGithub } from '@api/rest/github/github.setup';
+import { buildRepoPing } from '@data/factories/github.factory';
 import { uniqueId } from '@utils/unique';
 import { Tag } from '@utils/tags';
 
@@ -75,6 +77,39 @@ test.describe('backoffice · delete an integration', () => {
       await expect(backoffice.integrations.name(site.id)).toHaveCount(0);
       const list = await expectJson(await adminApi.listIntegrations(), IntegrationListSchema);
       expect(list.find((i) => i.id === site.id)).toBeUndefined();
+    },
+  );
+
+  test(
+    'deleting a GitHub owner from its owner page warns about the webhook, lands on the list and its signed delivery gets 401 (TC-BO-113)',
+    { tag: [Tag.regression] },
+    async ({ backoffice, page, apiContextFor, adminApi, cleanup }) => {
+      const login = uniqueId('me');
+      const { github, target } = await setupGithub(
+        { apiContextFor, adminApi, cleanup },
+        { org: login, ownerType: 'user' },
+      );
+      const scope = { org: login, repo: uniqueId('repo'), private: false, ownerType: 'user' as const };
+      const send = () =>
+        github.send(target.ingestPath, 'ping', buildRepoPing(scope), {
+          secret: target.secret,
+          delivery: uniqueId('delivery'),
+        });
+      await expectStatus(await send(), 202);
+      await backoffice.owner.open(target.id);
+
+      const message = await backoffice.owner.delete('accept');
+
+      expect(message).toContain(`Delete “${login}”?`);
+      expect(message).toContain('webhook URL and secret');
+      expect(message).toContain('401');
+      await expect(page).toHaveURL(/#integrations$/);
+      await backoffice.integrations.expectLoaded();
+      await expect(backoffice.integrations.toast).toHaveText('Integration deleted');
+      await expect(backoffice.integrations.ownerCard(target.id)).toHaveCount(0);
+      const list = await expectJson(await adminApi.listIntegrations(), IntegrationListSchema);
+      expect(list.find((i) => i.id === target.id)).toBeUndefined();
+      await expectError(await send(), 401);
     },
   );
 });
