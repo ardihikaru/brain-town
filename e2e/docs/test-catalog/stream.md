@@ -14,6 +14,7 @@
 - **US-STR-08** — As a town visitor I want a public org with an alias to show the alias on the stream and the town snapshot, never its key.
 - **US-STR-09** — As a town visitor I want the town to know its configured time zone so that the clock and day boundaries are right.
 - **US-STR-10** — As a platform that acts on the town's events I want a scoped reader that gives me the repository's real name so that I can work on the right pull request.
+- **US-STR-11** — As a town visitor I want GitLab activity pushed live, grouped and masked for private and internal projects, so that the town moves with GitLab without leaking private work.
 
 ## Test cases
 
@@ -50,5 +51,8 @@ One row per test case. `Done` is ☑ exactly when Status is `automated`. Scenari
 | ☑    | TC-STR-081 | US-STR-10 | Given a product hidden in the back-office, when its event is pushed, then the consumer scoped to it sees the real product name and the title while /events stays masked     | +   | API   | P0  | automated | `tests/api/stream/events/consumer.spec.ts`             |
 | ☑    | TC-STR-082 | US-STR-10 | Given a consumer, when the stream is opened without a token, with a wrong token, after a token rotation or after the consumer is deleted, then 401                          | -   | API   | P0  | automated | `tests/api/stream/events/consumer.spec.ts`             |
 | ☑    | TC-STR-083 | US-STR-10 | Given a consumer, when the admin list of consumers is read, then it carries the scope and the token hint but never the token or its hash                                    | -   | API   | P1  | automated | `tests/api/stream/events/consumer.spec.ts`             |
+| ☑    | TC-STR-090 | US-STR-11 | Given a subscriber, when a GitLab issue is opened, then it is pushed as issue.opened with a gl- id and the town envelope                                                    | +   | API   | P0  | automated | `tests/api/stream/gitlab/gitlab-stream.spec.ts`        |
+| ☑    | TC-STR-091 | US-STR-11 | Given a subscriber, when two pushes hit one branch, then one gl-roll- repo.pushed rollup with the commits summed is pushed                                                  | +   | API   | P0  | automated | `tests/api/stream/gitlab/gitlab-stream.spec.ts`        |
+| ☑    | TC-STR-092 | US-STR-11 | Given a private project, when an issue is opened, then the product shows an alias and the task has no title                                                                 | +   | API   | P0  | automated | `tests/api/stream/gitlab/gitlab-stream.spec.ts`        |
 
 TC-STR-031 is `wont`: it needs a 15 s idle wait per run for little value (the heartbeat is a fixed ticker).

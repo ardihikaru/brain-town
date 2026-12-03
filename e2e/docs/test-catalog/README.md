@@ -13,14 +13,14 @@ counts as automated: it passes while the bug exists and turns red when the bug i
 
 | Epic                                                          | Cases |   + |   - | automated | planned | blocked | manual-only | wont | Automated % |
 | ------------------------------------------------------------- | ----: | --: | --: | --------: | ------: | ------: | ----------: | ---: | ----------: |
-| [Admin API (admin)](admin.md)                                 |    48 |  26 |  22 |        47 |       0 |       0 |           1 |    0 |         98% |
+| [Admin API (admin)](admin.md)                                 |    52 |  29 |  23 |        51 |       0 |       0 |           1 |    0 |         98% |
 | [Feed puller (feed)](feed.md)                                 |     5 |   2 |   3 |         3 |       0 |       1 |           0 |    1 |         60% |
-| [Ingest (ingest)](ingest.md)                                  |    38 |  21 |  17 |        38 |       0 |       0 |           0 |    0 |        100% |
-| [mfardiansyah.id integration (integrations)](integrations.md) |    59 |  29 |  30 |        56 |       0 |       0 |           3 |    0 |         95% |
-| [Event streams (stream)](stream.md)                           |    24 |  20 |   4 |        23 |       0 |       0 |           0 |    1 |         96% |
-| [Back-office (web)](web-backoffice.md)                        |    43 |  34 |   9 |        43 |       0 |       0 |           0 |    0 |        100% |
-| [Town (web)](web-town.md)                                     |    17 |  14 |   3 |        17 |       0 |       0 |           0 |    0 |        100% |
-| **Total**                                                     |   234 | 146 |  88 |       227 |       0 |       1 |           4 |    2 |         97% |
+| [Ingest (ingest)](ingest.md)                                  |    62 |  32 |  30 |        62 |       0 |       0 |           0 |    0 |        100% |
+| [mfardiansyah.id integration (integrations)](integrations.md) |    67 |  33 |  34 |        64 |       0 |       0 |           3 |    0 |         96% |
+| [Event streams (stream)](stream.md)                           |    32 |  26 |   6 |        31 |       0 |       0 |           0 |    1 |         97% |
+| [Back-office (web)](web-backoffice.md)                        |    54 |  45 |   9 |        54 |       0 |       0 |           0 |    0 |        100% |
+| [Town (web)](web-town.md)                                     |    25 |  21 |   4 |        25 |       0 |       0 |           0 |    0 |        100% |
+| **Total**                                                     |   297 | 188 | 109 |       290 |       0 |       1 |           4 |    2 |         98% |
 
 <!-- coverage:end -->
 
