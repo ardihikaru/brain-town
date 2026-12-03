@@ -54,6 +54,14 @@ export class SetupPage extends BasePage {
     await this.feedSave.click();
   }
 
+  /** The Delete button of the setup page (absent for drafts). */
+  readonly deleteButton = this.page.getByTestId('setup-delete');
+
+  /** Clicks Delete, answers the native confirm and returns its message. */
+  async delete(answer: 'accept' | 'dismiss'): Promise<string> {
+    return this.clickAnswering(this.deleteButton, answer);
+  }
+
   /** The page title and its rename editor (the same editor as on a card). */
   readonly title = this.page.getByTestId('setup-title');
   readonly renameButton = this.page.getByTestId('su-rename');
