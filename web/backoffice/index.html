@@ -429,10 +429,11 @@ body.still .oa-act.fade{animation:none}
 .glguide-body .stackf{margin-top:6px}
 #gl-guide-scrim{position:fixed;inset:0;background:rgba(31,43,58,.28);z-index:11;opacity:0;transition:opacity 200ms ease}
 #gl-guide-scrim.on{opacity:1;transition-duration:300ms}
+@media (pointer:coarse){ .glguide button,.glguide summary{min-height:44px} }
 @media (max-width:600px){
   .code-actions{flex-basis:100%;margin-left:0}
   .code-actions button{min-height:44px}
-  .code-actions .glinfo{min-width:44px;justify-content:center}
+  .code-actions .glinfo,#own-hook-info .glinfo{min-width:44px;min-height:44px;justify-content:center}
   .glinfo-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .glguide{inset:auto 0 0 0;margin:0;width:auto;max-height:88dvh;border:0;border-top:1px solid var(--ink);border-radius:0;padding-bottom:env(safe-area-inset-bottom);opacity:1;transform:translateY(100%);transition:transform 200ms var(--ease-drawer),visibility 0s 200ms}
   .glguide.on{transform:none;transition:transform 300ms var(--ease-drawer),visibility 0s}
@@ -929,7 +930,7 @@ function renderAdd(){ const radio=(v,t,d,pre='gh',nm='ot')=>`<label class="panel
       <p class="small" id="gh-owner-err" data-testid="gh-owner-error" role="alert" style="color:var(--bad)" hidden></p>
       <div class="row"><button class="primary" data-testid="gh-create-submit">Connect owner</button><button type="button" class="quiet" data-testid="gh-create-cancel">Cancel</button></div></form>
     <form id="gl-create" data-testid="gl-create-form" class="stackf" novalidate hidden>
-      <div><button type="button" class="quiet glinfo" data-gl-guide data-testid="gl-guide-open-form">ⓘ Read the GitLab setup guide</button></div>
+      <div><button type="button" class="quiet glinfo" data-gl-guide data-testid="gl-guide-open-form" aria-haspopup="dialog"><span aria-hidden="true">ⓘ</span> Read the GitLab setup guide</button></div>
       <fieldset aria-describedby="gl-owner-err" style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:8px"><legend class="eyebrow">Who owns the projects?</legend>
         ${radio('organization','Group','A top-level GitLab group. Projects in its subgroups count too.','gl','glot')}
         ${radio('user','Personal namespace','Projects under your username.','gl','glot')}</fieldset>
@@ -1062,7 +1063,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&ren&&e.target.clos
 let su=null, wait=null;
 const secretOf=i=>LIVE?(i.token||''):isHook(i)?'whsec_'+btoa(i.id).replace(/=/g,'').slice(0,10)+'k7Qm2xV9pL':'bt_live_'+btoa(i.id).replace(/=/g,'').slice(0,10)+'k7Qm2xV9';
 function field(label,val,id,mask){ const sec=id==='su-sec', tt=n=>sec||id==='gl-guide-url'?` data-testid="${id}-${n}"`:'';
-  return `<div><span class="small muted">${label}</span><div class="copy"><input type="${mask?'password':'text'}" readonly value="${esc(val)}" id="${id}" data-testid="${id}">${mask?`<button type="button" data-reveal="${id}"${tt('show')}>Show</button>`:''}<button type="button" data-copy="${id}" data-what="${label}"${tt('copy')}>Copy</button></div></div>`; }
+  return `<div><span class="small muted">${label}</span><div class="copy"><input type="${mask?'password':'text'}" readonly aria-label="${esc(label)}" value="${esc(val)}" id="${id}" data-testid="${id}">${mask?`<button type="button" data-reveal="${id}"${tt('show')}>Show</button>`:''}<button type="button" data-copy="${id}" data-what="${label}"${tt('copy')}>Copy</button></div></div>`; }
 const secLabel=i=>i.kind==='gitlab'?'Secret token':i.kind==='github'?'Webhook secret':i.kind==='animora'?'Integration token':'BRAIN_TOWN_TOKEN';
 const secRowHidden=i=>`<span class="small muted sec-note" data-testid="su-sec-hidden">Hidden. Shown once when created.${i.hint?' Ends in '+esc(i.hint)+'.':''}</span><button type="button" data-rotate-sec data-testid="su-sec-rotate">Rotate and copy</button>`;
 const secRowConfirm=()=>`<span class="small muted sec-note" id="su-sec-warn">The current secret stops working right away.</span><button type="button" class="primary" aria-describedby="su-sec-warn" data-rotate-go data-testid="su-sec-rotate-confirm">Rotate now</button><button type="button" aria-describedby="su-sec-warn" data-rotate-cancel data-testid="su-sec-rotate-cancel">Cancel</button>`;
@@ -1134,7 +1135,7 @@ function setWait(i){ if(i.kind==='gitlab'){ if(i.last){ $('wait-title').textCont
   if(i.last){ $('wait-title').textContent='Connected'; $('wait-text').textContent='Last event '+ago(i.last)+'. Each test event sends one more figure through the gate.'; } else if(i.kind==='animora'){ $('wait-title').textContent='Waiting for the first video'; $('wait-text').textContent='The figure stands at the gate until Animora renders or publishes a video. Send a test event to see it walk in.'; } else { $('wait-title').textContent='Waiting for the first event'; $('wait-text').textContent='The figure stands at the gate until this platform sends something. Send a test event to see it walk in.'; } }
 $('su-test').onclick=()=>{ if(!su) return; if(LIVE){ liveTest(su); return; } const first=!su.last; if(su.draft){ INTS.push(su); delete su.draft; su.id=su.kind+'-'+(INTS.length); paintIntegrations(); fillFilters(); const fb=document.querySelector('[data-testid=su-feed-save]'); if(fb){ fb.disabled=false; $('su-feed-help').textContent='Leave empty to use pushes only.'; } }
   su.state='ok'; let ev; if(su.kind==='github'){ su.events=[...GH_DEMO]; ev={id:ulid(),type:'ping',int:su.id,kind:'github',at:Date.now(),data:{type:'ping',org:su.org,data:{events:su.events}},sum:'TEST · ping '+su.events.length+' events',st:'ok',err:''}; } else if(su.kind==='gitlab'){ su.events=[...new Set([...(su.events||[]),'Push Hook'])]; let pr=su.repos.find(r=>r.name==='demo-project'); if(!pr){ pr={name:'demo-project',private:false,events:[],last:0,lastErr:0,today:0,rejected:0,product:'',vis:'public',alias:'',aliasCustom:false,defaultAlias:''}; su.repos.push(pr); } if(!pr.events.includes('Push Hook')) pr.events=[...pr.events,'Push Hook'];
-    ev={id:ulid(),type:'repo.pushed',int:su.id,kind:'gitlab',at:Date.now(),data:{org:su.org,repo:'demo-project',commits:1,branch:'main'},sum:'TEST · '+su.org+'/demo-project 1 commits',st:'ok',err:''}; } else { ev=makeEvent(su,{qa:'qa.run.started',gaos:'task.created',site:'article.published',animora:'video.rendered'}[su.kind]); ev.sum='TEST · '+ev.sum; } ingest(ev);
+    ev={id:ulid(),type:'repo.pushed',int:su.id,kind:'gitlab',at:Date.now(),data:{org:su.org,repo:'demo-project',commits:1,branch:'main'},sum:'TEST · '+su.org+'/demo-project 1 commit',st:'ok',err:''}; } else { ev=makeEvent(su,{qa:'qa.run.started',gaos:'task.created',site:'article.published',animora:'video.rendered'}[su.kind]); ev.sum='TEST · '+ev.sum; } ingest(ev);
   if(first) wait.release(); else wait.add(su.kind); $('su-steps').lastElementChild.classList.add('done'); const [cl,tx]=stateOf(su); $('su-pill').className='pill '+cl; $('su-pill').innerHTML='<i></i>'+tx; setWait(su); if(su.kind==='github'){ ghRepaint(true); toast('Ping simulated: '+su.events.length+' events ticked (demo)'); } else if(su.kind==='gitlab'){ glEventsPaint(); toast('Test push simulated (demo)'); } else toast('Test event sent and accepted'); };
 function secRow(state,focus){ const row=$('su-sec-row'); if(!row||!su) return; row.innerHTML=state==='confirm'?secRowConfirm():secRowHidden(su); const b=row.querySelector(focus); if(b) b.focus(); }
 async function secRotate(){ const i=su, row=$('su-sec-row'); if(!i||!row) return;
@@ -1261,8 +1262,8 @@ function ghPreviewInit(i){ ghMode='recommended'; const p=$('gh-preview'); p.hidd
   p.innerHTML=`<div class="row"><h3 class="grow">Preview in town</h3>${neutral?'<span class="switch" id="gh-preview-mode"><button type="button" aria-pressed="true" data-mode="recommended" data-testid="gh-preview-rec">Recommended</button><button type="button" aria-pressed="false" data-mode="all" data-testid="gh-preview-all">Everything</button></span>':''}</div><p class="small muted" id="gh-preview-note"></p><div class="ghtiles" id="gh-tiles"></div>`; ghPreviewPaint(false); }
 function ghPreviewPaint(animate){ const i=su, p=$('gh-preview'); if(!i||!p||p.hidden) return; const ev=i.events||[], neutral=!ev.length; p.dataset.mode=neutral?ghMode:'subscribed';
   const sw=$('gh-preview-mode'); if(!neutral&&sw) sw.remove(); else if(sw) sw.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===ghMode)));
-  let note; if(neutral) note=ghMode==='all'?'Everything Brain Town can show from GitHub.':'What the mandatory and recommended events add to GitHub Valley.';
-  else { note=ev.includes('*')?'GitHub sends everything; Brain Town keeps only the events above and ignores the rest.':'What this webhook adds to GitHub Valley, from GitHub’s ping.'; const x=ev.filter(v=>v!=='*'&&!GH_BY[v]).length; if(x) note+=' Also ticked in GitHub, ignored by Brain Town: '+x+'.'; }
+  let note; if(neutral) note=ghMode==='all'?'Everything Brain Town can show from GitHub.':'What the mandatory and recommended events add to Code Valley.';
+  else { note=ev.includes('*')?'GitHub sends everything; Brain Town keeps only the events above and ignores the rest.':'What this webhook adds to Code Valley, from GitHub’s ping.'; const x=ev.filter(v=>v!=='*'&&!GH_BY[v]).length; if(x) note+=' Also ticked in GitHub, ignored by Brain Town: '+x+'.'; }
   $('gh-preview-note').textContent=note;
   const box=$('gh-tiles'); box.querySelectorAll('.ghtile').forEach(el=>el.getAnimations().forEach(a=>a.cancel()));
   const old=new Map([...box.children].map(c=>[c.dataset.key,c])), fresh=[], nodes=ghTiles(i).map(t=>{ let el=old.get(t.fig+(t.ghost?':g':'')); if(!el){ el=ghTileEl(t); fresh.push(el); } return el; });
@@ -1323,11 +1324,11 @@ function ghSecClear(p='su'){ clearTimeout(ghSecT[p]); const f=$(p+'-sec'), b=ghS
 async function ghFetchSecret(i){ if(i.token) return i.token; if(!LIVE) return secretOf(i); const r=await apiCall('GET','/api/admin/integrations/'+encodeURIComponent(i.id)+'/secret');
   if(r.ok&&r.data&&typeof r.data.secret==='string'&&r.data.secret&&!r.data.secret.includes('•')) return r.data.secret; throw r.status||0; }
 function ghSecFail(st,p='su',i=su){ if(st===503){ const row=$(p+'-sec-row'); if(!row||!i) return;
-    if(p==='gl-guide'){ row.innerHTML='<span class="small muted sec-note">Hidden. Shown once when created.</span>'; if(!row.parentElement.querySelector('[data-testid=gl-guide-sec-503]')) row.insertAdjacentHTML('afterend',`<p class="small muted" data-testid="gl-guide-sec-503">The server has no secret key set, so this secret can’t be shown again. Rotate it from the <a href="#setup-${esc(i.id)}">setup page</a>, then update every project’s webhook.</p>`); return; }
+    if(p==='gl-guide'){ if(!glg.open) return; row.innerHTML='<span class="small muted sec-note">Hidden. Shown once when created.</span>'; if(!row.parentElement.querySelector('[data-testid=gl-guide-sec-503]')) row.insertAdjacentHTML('afterend',`<p class="small muted" data-testid="gl-guide-sec-503">The server has no secret key set, so this secret can’t be shown again. Rotate it from the <a href="#setup-${esc(i.id)}">setup page</a>, then update every project’s webhook.</p>`); const na=row.parentElement.querySelector('[data-testid=gl-guide-sec-503] a'); if(na) na.focus(); return; }
     if(p==='own'){ row.innerHTML=`<span class="small muted sec-note" data-testid="own-sec-hidden">Hidden. Shown once when created.</span>`; if(!row.parentElement.querySelector('[data-testid=own-sec-503]')) row.insertAdjacentHTML('afterend',`<p class="small muted" data-testid="own-sec-503">The server has no secret key set, so this secret can’t be shown again. Rotate it from the <a href="#setup-${esc(i.id)}">setup guide</a>, then update it in ${i.kind==='gitlab'?'every project’s webhook':'GitHub'}.</p>`); return; }
     row.innerHTML=secRowHidden(i); if(!row.parentElement.querySelector('[data-testid=su-sec-503]')) row.insertAdjacentHTML('afterend','<p class="small muted" data-testid="su-sec-503">The server has no secret key set, so this secret can’t be shown again. Rotate to get a new one, then paste it into '+KIND[i.kind].label+'.</p>'); return; }
   toast(st===401?'Your session ended. Sign in again to see the secret.':'Could not load the secret. Try again.'); }
-function ghSecReveal(p,f,b,s){ f.value=s; f.setAttribute('aria-label',f.dataset.lab||'Webhook secret'); b.textContent='Hide'; b.setAttribute('aria-pressed','true'); b.removeAttribute('aria-busy'); b.disabled=false; clearTimeout(ghSecT[p]); ghSecT[p]=setTimeout(()=>ghSecClear(p),60000); }
+function ghSecReveal(p,f,b,s){ if(p==='gl-guide'&&!glg.open) return; f.value=s; f.setAttribute('aria-label',f.dataset.lab||'Webhook secret'); b.textContent='Hide'; b.setAttribute('aria-pressed','true'); b.removeAttribute('aria-busy'); b.disabled=false; clearTimeout(ghSecT[p]); ghSecT[p]=setTimeout(()=>ghSecClear(p),60000); }
 async function ghSecShow(b,p='su',i=ghCur(p)){ if(b.getAttribute('aria-pressed')==='true'){ ghSecClear(p); return; }
   b.setAttribute('aria-busy','true'); b.disabled=true; b.textContent='Loading…';
   try{ const s=await ghFetchSecret(i), f=$(p+'-sec'); if(ghCur(p)!==i||!f||!b.isConnected) return; ghSecReveal(p,f,b,s); b.focus(); }
@@ -1379,7 +1380,7 @@ function ghScript(i,raw){ const names=ghNames(raw), repos=names.length?names:['y
 function ownAddHTML(i){ const k=ownerKind(i), o=esc(ownerName(i)), id=esc(i.id);
   if(i.kind==='gitlab') return `<h2>Add a project</h2><p class="small muted">Each GitLab project needs its own webhook with the payload URL and secret token above. No GitLab access token is needed.</p>
     <ol class="steps"><li><div>In GitLab, open the project, then Settings, Webhooks.</div></li><li><div>Paste the URL and secret token above, and tick the six events.</div></li><li><div>Select Test, then Push events. The project appears in the table after its first delivery.</div></li></ol>
-    <div class="row"><button type="button" class="primary" data-gl-guide data-gl-int="${id}" data-testid="gl-guide-open-owner-add">Open the setup guide</button></div>`;
+    <div class="row"><button type="button" class="primary" data-gl-guide data-gl-int="${id}" data-testid="gl-guide-open-owner-add" aria-haspopup="dialog">Open the setup guide</button></div>`;
   if(k==='user') return `<h2>Add a repo</h2><p class="small muted">GitHub has no webhook for a whole personal account, so each repo needs its own. This script adds one to every repo you list, with the payload URL above. It asks for the secret without showing it; copy the secret above first. Needs the GitHub CLI, signed in as ${o}.</p>
     <label>Repos to add (separated by spaces)<input type="text" data-testid="add-repo-names" placeholder="repo-one repo-two" autocomplete="off" spellcheck="false"></label>
     <pre data-testid="add-repo-script" id="own-script"></pre>
@@ -1470,8 +1471,19 @@ function glSteps(i){ return ['In GitLab, open the project, then Settings, Webhoo
 /* the last step, the pill and the wait panel follow the first delivery */
 function glTick(i){ if(su!==i||curPage!=='setup'||i.kind!=='gitlab') return; $('su-steps').lastElementChild.classList.toggle('done',!!((i.events&&i.events.length)||i.last)); const [cl,tx]=stateOf(i); $('su-pill').className='pill '+cl; $('su-pill').innerHTML='<i></i>'+tx; setWait(i); }
 
+/* GitLab setup page: grouped deliveries (Test, Push events) reach the live stream only after the 15 s rollup, but the integration row updates at once; poll it every 3 s while the page is open and visible */
+let glPollT=0, glPollBusy=false;
+const glPollKey=i=>(i.events||[]).join()+'|'+i.last+'|'+(i.repos||[]).map(r=>(r.events||[]).join()+r.last).join(';');
+async function glPollOnce(){ const i=su; if(glPollBusy||!LIVE||!i||i.kind!=='gitlab'||curPage!=='setup') return; glPollBusy=true;
+  try{ const r=await apiCall('GET','/api/admin/integrations'); if(!r.ok||!Array.isArray(r.data)||su!==i||curPage!=='setup') return; const m=r.data.find(x=>x.id===i.id); if(!m) return;
+    const nm=mapInt(m); if(glPollKey(nm)===glPollKey(i)) return; const first=!i.last, moved=nm.last!==i.last, tok=i.token; Object.assign(i,nm); if(tok) i.token=tok;
+    glEventsPaint(); if(moved&&i.last){ first?wait.release():wait.add(i.kind); } glTick(i); paintIntegrations(); paintHealth(); }
+  finally{ glPollBusy=false; } }
+function glPollSync(){ const on=LIVE&&curPage==='setup'&&su&&su.kind==='gitlab'&&document.visibilityState==='visible'; if(on&&!glPollT){ glPollOnce(); glPollT=setInterval(glPollOnce,3000); } else if(!on&&glPollT){ clearInterval(glPollT); glPollT=0; } }
+document.addEventListener('visibilitychange',glPollSync);
+
 /* the setup guide dialog (centered on desktop, bottom sheet on phones) */
-const glg={open:false,int:null,picker:false,pick:null,opener:null,t:0};
+const glg={tid:'',open:false,int:null,picker:false,pick:null,opener:null,t:0};
 function glGuideResolve(o){ const gl=INTS.filter(i=>i.kind==='gitlab'), id=o&&o.dataset&&o.dataset.glInt;
   if(id){ glg.int=INTS.find(x=>x.id===id)||null; glg.picker=false; return; }
   if(o&&o.closest&&o.closest('#gl-create')){ glg.int=null; glg.picker=false; return; }
@@ -1492,17 +1504,16 @@ function glGuideRender(){ const gl=INTS.filter(i=>i.kind==='gitlab'), h=glHost()
     <div><h3>Steps</h3><ol class="steps" id="gl-guide-steps" data-testid="gl-guide-steps">${glGuideStepsHTML()}</ol></div>
     <div><h3>If it does not work</h3><dl class="ghpop-dl" data-testid="gl-guide-trouble"><dt>HTTP 401</dt><dd>The secret token is wrong or missing. Paste it again. After a rotation, update every project’s webhook.</dd><dt>HTTP 409</dt><dd>That delivery already arrived (a resend). Nothing to fix.</dd><dt>HTTP 413</dt><dd>A proxy in between refused the size. Ask whoever runs it to allow 2 MB on /ingest/gitlab/.</dd><dt>HTTP 422 organization</dt><dd>The project is in another group than this integration. Add a GitLab integration for that group.</dd><dt>“Hook execution failed: connection refused”, “timed out” or “execution expired”</dt><dd>The GitLab server cannot reach Brain Town. Ask the GitLab admin about the firewall, egress proxy or outbound port 443.</dd><dt>SSL error</dt><dd>Keep SSL verification on and ask the GitLab admin to trust the public certificate chain. Do not turn verification off.</dd></dl></div>
     ${glDocHTML('gl-guide-doc')}`; }
-function glGuideOpen(opener){ if(glg.open) return; ghPopClose(false); glg.opener=opener||document.activeElement; glGuideResolve(opener); glGuideRender();
-  const d=$('gl-guide'), sc=$('gl-guide-scrim'); clearTimeout(glg.t); d.hidden=false; sc.hidden=false; $('app').inert=true; document.documentElement.style.overflow='hidden'; d.scrollTop=0;
+function glGuideOpen(opener){ if(glg.open) return; ghPopClose(false); glg.opener=opener||document.activeElement; glg.tid=(glg.opener&&glg.opener.dataset&&glg.opener.dataset.testid)||''; glGuideResolve(opener); glGuideRender();
+  const d=$('gl-guide'), sc=$('gl-guide-scrim'); clearTimeout(glg.t); d.hidden=false; sc.hidden=false; $('app').inert=true; $('drawer').inert=true; document.documentElement.style.overflow='hidden'; d.scrollTop=0;
   void d.offsetWidth; d.classList.add('on'); sc.classList.add('on'); glg.open=true; $('gl-guide-close').focus({preventScroll:true}); }
 function glGuideHide(){ if(glg.open) return; $('gl-guide').hidden=true; $('gl-guide-scrim').hidden=true; }
 function glGuideClose(refocus){ if(!glg.open) return; glg.open=false; const d=$('gl-guide'), sc=$('gl-guide-scrim'), o=glg.opener;
-  d.classList.remove('on'); sc.classList.remove('on'); $('app').inert=false; document.documentElement.style.overflow=''; ghSecClear('gl-guide'); clearTimeout(glg.t);
-  if(isStill()) glGuideHide(); else glg.t=setTimeout(glGuideHide,420);
-  if(refocus){ const t=o&&o.isConnected?o:document.querySelector('[data-testid=gl-guide-open]'); if(t) t.focus(); } }
+  d.classList.remove('on'); sc.classList.remove('on'); $('app').inert=false; document.documentElement.style.overflow=''; ghSecClear('gl-guide'); glg.int=null; $('drawer').inert=false; clearTimeout(glg.t);
+  if(document.body.classList.contains('still')) glGuideHide(); else glg.t=setTimeout(glGuideHide,420);
+  if(refocus){ let t=o&&o.isConnected?o:glg.tid&&document.querySelector('[data-testid="'+glg.tid+'"]'); if(!t) t=[...document.querySelectorAll('[data-gl-guide]')].find(x=>x.getClientRects().length); if(t) t.focus(); } }
 $('gl-guide').addEventListener('transitionend',e=>{ if(e.target===$('gl-guide')&&(e.propertyName==='opacity'||e.propertyName==='transform')&&!glg.open){ clearTimeout(glg.t); glGuideHide(); } });
 $('gl-guide-scrim').addEventListener('click',()=>glGuideClose(true));
-document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&glg.open){ e.preventDefault(); glGuideClose(true); } });
 document.addEventListener('click',e=>{ const o=e.target.closest&&e.target.closest('[data-gl-guide]'); if(!o) return; e.preventDefault(); glGuideOpen(o); });
 $('gl-guide').addEventListener('click',e=>{ const t=e.target.closest&&e.target.closest('button'); if(!t) return;
   if(t.id==='gl-guide-close'){ glGuideClose(true); return; }
@@ -1511,10 +1522,11 @@ $('gl-guide').addEventListener('click',e=>{ const t=e.target.closest&&e.target.c
   else if(t.dataset.copy){ const f=$(t.dataset.copy); if(f&&f.value) copy(f.value,t.dataset.what); }
   else if(t.dataset.glAdd!==undefined){ glGuideClose(false); if(curPage==='integrations') openGlCreate(); else location.hash='#setup-new-gitlab'; } });
 $('gl-guide').addEventListener('change',e=>{ if(e.target.id!=='gl-guide-int') return; const i=INTS.find(x=>x.id===e.target.value); if(!i) return; ghSecClear('gl-guide'); glg.int=i; glg.pick=i.id; const ol=$('gl-guide-steps'); if(ol) ol.innerHTML=glGuideStepsHTML(); });
-$('gl-guide').addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); glGuideClose(true); return; }
-  if(e.key!=='Tab') return; const f=[...$('gl-guide').querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),a[href],summary')].filter(x=>x.getClientRects().length);
+document.addEventListener('keydown',e=>{ if(!glg.open) return;
+  if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); glGuideClose(true); return; }
+  if(e.key!=='Tab') return; const d=$('gl-guide'), f=[...d.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),a[href],summary')].filter(x=>x.getClientRects().length);
   if(!f.length){ e.preventDefault(); return; } const a=document.activeElement, first=f[0], last=f[f.length-1];
-  if(e.shiftKey&&(a===first||!$('gl-guide').contains(a))){ e.preventDefault(); last.focus(); } else if(!e.shiftKey&&(a===last||!$('gl-guide').contains(a))){ e.preventDefault(); first.focus(); } });
+  if(e.shiftKey&&(a===first||!d.contains(a))){ e.preventDefault(); last.focus(); } else if(!e.shiftKey&&(a===last||!d.contains(a))){ e.preventDefault(); first.focus(); } },true);
 
 /* ============================ event log ============================ */
 function fillFilters(){ const s=$('f-int'), v=s.value; s.innerHTML='<option value="">All</option>'+INTS.map(i=>`<option value="${i.id}">${esc(i.name)}</option>`).join(''); s.value=v; }
@@ -1634,9 +1646,9 @@ function route(){ if($('app').hidden) return; let h=location.hash.slice(1)||'das
   const pages=[...document.querySelectorAll('.page')], next=pages.find(p=>p.dataset.page===page), prev=curPage&&pages.find(p=>p.dataset.page===curPage);
   const dir=!prev?1:(Math.sign(ORDER.indexOf(page)-ORDER.indexOf(curPage))||1), dx=(dir*26)+'px';
   document.querySelectorAll('#rail nav a').forEach(a=>{ const on=a.getAttribute('href')==='#'+(page==='setup'||page==='owner'?'integrations':page); on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'); }); placeMark();
-  $('drawer').classList.remove('on'); ghPopClose(false); glGuideClose(false); ghSecClear('su'); ghSecClear('own'); clearTimeout(swapT);
+  $('drawer').classList.remove('on'); ghPopClose(false); glGuideClose(false); if(glPollT){ clearInterval(glPollT); glPollT=0; } ghSecClear('su'); ghSecClear('own'); clearTimeout(swapT);
   const swap=()=>{ pages.forEach(p=>p.classList.remove('on','leave','enter')); next.style.setProperty('--dx',dx); next.classList.add('on'); void next.offsetWidth; next.classList.add('enter'); curPage=page;
-    if(page==='setup') openSetup(h.slice(6)); if(page==='owner') openOwner(h.slice(12)); if(page==='integrations'){ paintIntegrations(); if(ghCreateWanted){ ghCreateWanted=false; openGhCreate(); } if(qaCreateWanted){ qaCreateWanted=false; openQaCreate(); } if(glCreateWanted){ glCreateWanted=false; openGlCreate(); } } if(page==='dashboard'){ paintHealth(); drawChart(); } if(page==='products') paintProducts(); if(page==='events') paintLog(); if(page==='consumers') paintConsumers();
+    if(page==='setup') openSetup(h.slice(6)); if(page==='owner') openOwner(h.slice(12)); glPollSync(); if(page==='integrations'){ paintIntegrations(); if(ghCreateWanted){ ghCreateWanted=false; openGhCreate(); } if(qaCreateWanted){ qaCreateWanted=false; openQaCreate(); } if(glCreateWanted){ glCreateWanted=false; openGlCreate(); } } if(page==='dashboard'){ paintHealth(); drawChart(); } if(page==='products') paintProducts(); if(page==='events') paintLog(); if(page==='consumers') paintConsumers();
     window.scrollTo(0,0); swapT=setTimeout(()=>next.classList.remove('enter'),1100); };
   if(prev&&!isStill()){ const w=$('wipe'); w.style.transformOrigin=dir>0?'left':'right'; w.classList.remove('go'); void w.offsetWidth; w.classList.add('go'); pages.forEach(p=>p.classList.remove('enter')); prev.style.setProperty('--dx',dx); prev.classList.add('leave'); swapT=setTimeout(swap,150); }
   else swap(); }
