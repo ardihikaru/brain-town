@@ -7,6 +7,7 @@ import { GithubAcceptedSchema } from '@api/rest/github/github.schemas';
 import { setupGithub } from '@api/rest/github/github.setup';
 import { buildGithubScope, buildIssue, buildIssuesEvent } from '@data/factories/github.factory';
 import {
+  buildDocumentedPushSample,
   buildGitlabIssue,
   buildGitlabMergeRequest,
   buildGitlabScope,
@@ -100,6 +101,37 @@ test.describe('stream · gitlab events', () => {
         .jsonEvents(GitlabPublicEventSchema)
         .filter((e) => e.type === 'repo.pushed' && e.payload.product?.key === scope.project);
       expect(rollups).toHaveLength(1);
+    },
+  );
+
+  test(
+    "GitLab's Test > Push events sample is pushed as a repo.pushed rollup for the derived repo (TC-STR-095)",
+    { tag: [Tag.smoke] },
+    async ({ sse, apiContextFor, adminApi, cleanup }) => {
+      const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
+      const stream = await sse.connect('public');
+      const scope = buildGitlabScope();
+      const delivery = uniqueId('delivery');
+
+      await expectJson(
+        await gitlab.send(target.ingestPath, 'Push Hook', buildDocumentedPushSample(scope), {
+          secret: target.secret,
+          idempotencyKey: delivery,
+        }),
+        GitlabAcceptedSchema,
+        202,
+      );
+
+      const rollup = await stream.waitForJson(
+        GitlabPublicEventSchema,
+        (e) => e.type === 'repo.pushed' && e.payload.product?.key === scope.project,
+        ROLLUP_WINDOW_MS + 10_000,
+      );
+      expect(rollup.payload).toMatchObject({
+        id: `gl-roll-${delivery}`,
+        org: scope.group,
+        data: { commits: 4, branch: 'master' },
+      });
     },
   );
 
