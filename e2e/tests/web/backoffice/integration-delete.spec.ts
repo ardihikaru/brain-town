@@ -100,7 +100,7 @@ test.describe('backoffice · delete an integration', () => {
 
       const message = await backoffice.owner.delete('accept');
 
-      expect(message).toContain(`Delete “${login}”?`);
+      expect(message).toContain(`Delete “${target.integration.name}”?`);
       expect(message).toContain('webhook URL and secret');
       expect(message).toContain('401');
       await expect(page).toHaveURL(/#integrations$/);
