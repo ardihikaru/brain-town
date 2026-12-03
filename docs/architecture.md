@@ -28,6 +28,7 @@ animation detail (who a visitor looks like, the route they take, how long they s
             └──────┬──────────────┬─────────────┬──────────┬─────┘
      POST /ingest/gaos/<id>  /ingest/qa/<id>  /ingest/site/<id>  /ingest/animora/<id>   (Bearer bt_live_…)
      POST /ingest/github/<id>                                     (X-Hub-Signature-256)
+     POST /ingest/gitlab/<id>                                     (X-Gitlab-Token)
                    ▼
         ┌──────────────────────┐        ┌────────────────────────┐
         │  Brain Town backend  │◀──────▶│  ArcadeDB (graph)      │
@@ -66,6 +67,9 @@ animation detail (who a visitor looks like, the route they take, how long they s
   envelope (never the GitHub payload), and groups noisy events (comments, reviews, pushes, CI,
   refs, labels, stars) into one rollup per subject every 15 s. Contract:
   [`integrations/github.md`](integrations/github.md).
+- **GitLab receiver** (`backend/internal/gitlab`). Checks GitLab's Secret token (the same kind of `whsec_` secret,
+  AES-GCM encrypted), keeps only the same small envelope, and maps to the same town types as GitHub through the
+  shared rollup coalescer (`gl-roll-` ids). Contract: [`integrations/gitlab.md`](integrations/gitlab.md).
 - **Animora receiver** (`/ingest/animora/<id>`). One integration per Animora deployment, shared by its two senders.
   It keeps only an allowlist of `data` fields per type and rebuilds the stored event with `product: "@animora-video"` (its own key, so a GitHub repo called animora is never confused with it).
   Contract: [`integrations/animora.md`](integrations/animora.md).

@@ -70,7 +70,7 @@ within it.
 
 | Dimension | Matches | Notes |
 | --- | --- | --- |
-| `kinds` | the event kind (`github`, `gaos`, `qa`, `site`, `animora`) | |
+| `kinds` | the event kind (`github`, `gitlab`, `gaos`, `qa`, `site`, `animora`). `["gitlab"]` gives the pull-request, issue and pipeline events of GitLab projects; owners are GitLab groups and repos are the project `path` | |
 | `types` | the town event type (`pr.opened`, `pr.merged`, …) | exact |
 | `owners` | the event's owner login (`developersismedika`, `ardihikaru`) | case-insensitive |
 | `repos` | the event's product key, which for a GitHub event is the **bare repository name** (`his-v3-ai`, not `developersismedika/his-v3-ai`) | case-insensitive |
