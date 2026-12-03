@@ -108,4 +108,26 @@ export class IntegrationsPage extends BasePage {
     await this.renameInput.fill(name);
     await this.renameInput.press('Enter');
   }
+
+  /** The Delete button of any integration card (plain or owner card). */
+  deleteButton(id: string) {
+    return this.page.getByTestId(`int-delete-${id}`);
+  }
+
+  /** Toast messages (role=status). */
+  readonly toast = this.page.getByRole('status');
+
+  /** Clicks Delete on a card, answers the native confirm and returns its message. */
+  async delete(id: string, answer: 'accept' | 'dismiss'): Promise<string> {
+    return this.clickAnswering(this.deleteButton(id), answer);
+  }
+
+  /** Counts the DELETE /api/admin/integrations requests the page sends from now on. */
+  trackDeleteRequests(): { count: () => number } {
+    let n = 0;
+    this.page.on('request', (r) => {
+      if (r.method() === 'DELETE' && r.url().includes('/api/admin/integrations/')) n += 1;
+    });
+    return { count: () => n };
+  }
 }

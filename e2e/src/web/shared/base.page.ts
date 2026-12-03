@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 /**
  * Base for every page object.
@@ -19,6 +19,21 @@ export abstract class BasePage {
   async goto(): Promise<void> {
     await this.page.goto(this.path);
     await this.expectLoaded();
+  }
+
+  /**
+   * Clicks `trigger` while answering the native confirm()/alert() it opens, and returns the dialog message.
+   * The handler is registered before the click, so the dialog is never left unanswered.
+   */
+  protected async clickAnswering(trigger: Locator, answer: 'accept' | 'dismiss'): Promise<string> {
+    const message = new Promise<string>((resolve) => {
+      this.page.once('dialog', (dialog) => {
+        resolve(dialog.message());
+        void (answer === 'accept' ? dialog.accept() : dialog.dismiss());
+      });
+    });
+    await trigger.click();
+    return message;
   }
 
   abstract expectLoaded(): Promise<void>;
