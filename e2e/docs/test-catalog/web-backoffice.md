@@ -14,6 +14,7 @@
 - **US-BO-08** — As the admin I want to set the public alias of an org in the page so that the town shows a friendly name.
 - **US-BO-09** — As the admin I want to set the town's timezone in Settings, with a live preview, so that the town shows local wall-clock times.
 - **US-BO-10** — As the admin I want the event log, the orgs table and the products table paged (5 rows by default) so that long lists stay readable.
+- **US-BO-11** — As the admin I want a Code hosting section with a GitLab add form, a setup guide dialog and a setup page so that I can connect GitLab project webhooks without guessing.
 
 ## Test cases
 
@@ -77,3 +78,20 @@ One row per test case. `Done` is ☑ exactly when Status is `automated`. Scenari
 | ☑ | TC-BO-086 | US-BO-10 | Given at least 6 products, when Products opens, then 5 rows show with range, page and size 5; Next, Previous, a size change to page 1 and the disabled last page work | + | E2E | P0 | automated | `tests/web/backoffice/pagination.spec.ts` |
 | ☑ | TC-BO-087 | US-BO-10 | Given at least 6 orgs, when an org alias is saved on a later page, then the page does not change and the row keeps the alias and stays editable | + | E2E | P1 | automated | `tests/web/backoffice/pagination.spec.ts` |
 | ☑ | TC-BO-088 | US-BO-10 | Given at least 6 products, when a product on a later page is hidden, then the page does not change and its public name field becomes editable | + | E2E | P1 | automated | `tests/web/backoffice/pagination.spec.ts` |
+| ☑ | TC-BO-090 | US-BO-11 | Given no GitLab integration, when Integrations opens, then Code hosting shows the GitLab empty state and the info button opens the guide with a placeholder instead of values | + | E2E | P0 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-091 | US-BO-11 | Given the guide openers, when the header button, the empty state and the add form each open it, then the same dialog shows and Close returns focus to that opener | + | E2E | P1 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-092 | US-BO-11 | Given the guide, then it lists 5 needs, the 8 steps, the trouble list and the full guide | + | E2E | P1 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-093 | US-BO-11 | Given a GitLab integration, when the guide opens and Show is pressed, then it shows the real /ingest/gitlab/<id> URL and the secret equals the revealed one | + | E2E | P0 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-094 | US-BO-11 | Given a GitLab integration, when Copy is pressed on the URL and on the hidden secret, then the clipboard holds the URL and the real secret | + | E2E | P0 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-095 | US-BO-11 | Given the open guide, when Tab is pressed it stays inside, and Esc closes it and returns focus to the opener named GitLab setup guide | + | E2E | P1 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-096 | US-BO-11 | Given two GitLab integrations, when the picker switches, then the URL changes and the secret is hidden again until Show | + | E2E | P1 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-097 | US-BO-11 | Given a GitLab owner page, when Open the setup guide is pressed, then the guide is for that owner with no picker and the page has no add-repo script | + | E2E | P1 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-098 | US-BO-11 | Given group and personal GitLab integrations, when Integrations opens, then each is a card in the GitLab group with its Group or Personal pill and not in the GitHub group | + | E2E | P1 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-099 | US-BO-11 | Given the GitLab form, when submitted with no choice, no name, a subgroup path or a .git name, then each shows its own message | - | E2E | P1 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-100 | US-BO-11 | Given a connected group, when the form gets it again in other letter case, then it is refused with a link to the existing one | - | E2E | P1 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-101 | US-BO-11 | Given the GitLab form, when a valid group is submitted, then an organization integration is created and its setup page opens | + | E2E | P0 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-102 | US-BO-11 | Given the GitLab form, when a valid personal namespace is submitted, then a user integration is created and its setup page opens | + | E2E | P1 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-103 | US-BO-11 | Given the open GitLab form, when Esc is pressed, then it closes and focus returns to its button | + | E2E | P2 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-104 | US-BO-11 | Given a GitLab setup page, then it shows the Payload URL, a secret empty until Show that equals the revealed one, and the full guide | + | E2E | P0 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-105 | US-BO-11 | Given the setup page, then the six event ticks start as not seen and the Push one ticks when a signed push arrives | + | E2E | P0 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |
+| ☑ | TC-BO-106 | US-BO-11 | Given the setup page, when an http address is typed the link is refused, and with an https address and a project the link ends /<group>/<project>/-/hooks | - | E2E | P1 | automated | `tests/web/backoffice/gitlab-setup.spec.ts` |

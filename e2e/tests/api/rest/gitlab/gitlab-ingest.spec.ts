@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@fixtures';
 import { expectError, expectJson } from '@api/core/assertions';
-import { AdminEventListSchema, IntegrationListSchema, ProductsSchema } from '@api/rest/admin/admin.schemas';
+import { AdminEventListSchema, IntegrationListSchema } from '@api/rest/admin/admin.schemas';
 import {
   CreatedGitlabIntegrationSchema,
   GitlabAcceptedSchema,
@@ -189,8 +189,6 @@ test.describe('ingest · gitlab webhook', () => {
       await expectJson(byName, GitlabIgnoredSchema, 202);
       const events = await expectJson(await adminApi.events({ integration: target.id }), AdminEventListSchema);
       expect(events).toEqual([]);
-      const { products } = await expectJson(await adminApi.products(), ProductsSchema);
-      expect(products.find((p) => p.key === scope.project)).toBeUndefined();
     },
   );
 

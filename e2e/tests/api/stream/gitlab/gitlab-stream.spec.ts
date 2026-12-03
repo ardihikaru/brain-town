@@ -2,7 +2,21 @@ import { test, expect } from '@fixtures';
 import { expectJson } from '@api/core/assertions';
 import { GitlabAcceptedSchema, GitlabPublicEventSchema } from '@api/rest/gitlab/gitlab.schemas';
 import { setupGitlab } from '@api/rest/gitlab/gitlab.setup';
-import { buildGitlabIssue, buildGitlabScope, buildIssueHook, buildPush } from '@data/factories/gitlab.factory';
+import { ConsumerEventSchema } from '@api/rest/admin/admin.schemas';
+import { GithubAcceptedSchema } from '@api/rest/github/github.schemas';
+import { setupGithub } from '@api/rest/github/github.setup';
+import { buildGithubScope, buildIssue, buildIssuesEvent } from '@data/factories/github.factory';
+import {
+  buildGitlabIssue,
+  buildGitlabMergeRequest,
+  buildGitlabScope,
+  buildIssueHook,
+  buildMergeRequestHook,
+  buildNoteHook,
+  buildPipelineHook,
+  buildPush,
+  buildTagPush,
+} from '@data/factories/gitlab.factory';
 import { uniqueId } from '@utils/unique';
 import { Tag } from '@utils/tags';
 
@@ -114,6 +128,108 @@ test.describe('stream · gitlab events', () => {
       expect(body.payload.task).toEqual({ id: String(issue.iid), kind: 'issue' });
       expect(JSON.stringify(body)).not.toContain(issue.title);
       expect(JSON.stringify(body)).not.toContain(scope.project);
+    },
+  );
+
+  test(
+    'a tag push, an issue note, an approval and a pipeline are pushed as their rollups with their data (TC-STR-093)',
+    { tag: [Tag.regression] },
+    async ({ sse, apiContextFor, adminApi, cleanup }) => {
+      const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
+      const stream = await sse.connect('public');
+      const scope = buildGitlabScope();
+      const tag = uniqueId('v');
+      const issue = buildGitlabIssue();
+      const mr = buildGitlabMergeRequest();
+      const runId = Math.floor(Math.random() * 9000) + 100;
+      const hooks = [
+        ['Tag Push Hook', buildTagPush(scope, tag, 'created')],
+        ['Note Hook', buildNoteHook(scope, 'Issue', issue.iid)],
+        ['Merge Request Hook', buildMergeRequestHook(scope, 'approval', mr)],
+        ['Pipeline Hook', buildPipelineHook(scope, 'success', { runId, jobs: 3 })],
+      ] as const;
+
+      for (const [event, payload] of hooks) {
+        await expectJson(
+          await gitlab.send(target.ingestPath, event, payload, {
+            secret: target.secret,
+            idempotencyKey: uniqueId('delivery'),
+          }),
+          GitlabAcceptedSchema,
+          202,
+        );
+      }
+
+      // All four are grouped, so they leave after the 15 s window: one bounded wait until every type of this project has arrived.
+      const types = ['ref.created', 'issue.commented', 'pr.reviewed', 'ci.run'];
+      await stream.waitForJson(
+        GitlabPublicEventSchema,
+        (e) => {
+          const seen = stream
+            .jsonEvents(GitlabPublicEventSchema)
+            .filter((x) => x.payload.product?.key === scope.project)
+            .map((x) => x.type);
+          return e.payload.product?.key === scope.project && types.every((t) => seen.includes(t));
+        },
+        ROLLUP_WINDOW_MS + 10_000,
+      );
+
+      const mine = stream.jsonEvents(GitlabPublicEventSchema).filter((e) => e.payload.product?.key === scope.project);
+      const byType = (type: string) => mine.filter((e) => e.type === type);
+      expect(byType('ref.created')).toHaveLength(1);
+      expect(byType('ref.created')[0]?.payload).toMatchObject({
+        org: scope.group,
+        data: { refType: 'tag', ref: tag, count: 1 },
+      });
+      expect(byType('issue.commented')[0]?.payload).toMatchObject({
+        task: { id: String(issue.iid), kind: 'issue' },
+        data: { count: 1 },
+      });
+      expect(byType('pr.reviewed')[0]?.payload).toMatchObject({ data: { pr: mr.iid, approved: 1 } });
+      expect(byType('ci.run')[0]?.payload).toMatchObject({
+        data: { run: runId, status: 'passed', jobs: { total: 3, failed: 0 } },
+      });
+      for (const e of mine) expect(e.payload.id).toMatch(/^gl-roll-/);
+    },
+  );
+
+  test(
+    'a consumer scoped to kind gitlab receives a GitLab event and not a GitHub one (TC-STR-094)',
+    { tag: [Tag.regression] },
+    async ({ sse, apiContextFor, adminApi, cleanup, consumer }) => {
+      const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
+      const { github, target: ghTarget } = await setupGithub({ apiContextFor, adminApi, cleanup });
+      const reader = await consumer({ scope: { kinds: ['gitlab'] } });
+      const stream = await sse.connect('consumer', { headers: { authorization: `Bearer ${reader.token}` } });
+      const ghDelivery = uniqueId('delivery');
+      const glDelivery = uniqueId('delivery');
+      const glScope = buildGitlabScope();
+
+      // GitHub first: the stream delivers in order, so once the GitLab event has arrived a GitHub one would have too.
+      await expectJson(
+        await github.send(ghTarget.ingestPath, 'issues', buildIssuesEvent(buildGithubScope(), 'opened', buildIssue()), {
+          secret: ghTarget.secret,
+          delivery: ghDelivery,
+        }),
+        GithubAcceptedSchema,
+        202,
+      );
+      await expectJson(
+        await gitlab.send(target.ingestPath, 'Issue Hook', buildIssueHook(glScope, 'open'), {
+          secret: target.secret,
+          idempotencyKey: glDelivery,
+        }),
+        GitlabAcceptedSchema,
+        202,
+      );
+
+      const body = await stream.waitForJson(ConsumerEventSchema, (e) => e.payload.id === `gl-${glDelivery}`);
+      expect(body.source).toBe('gitlab');
+      expect(body.productKey).toBe(glScope.project);
+      expect(body.orgLogin).toBe(glScope.group);
+      const sources = stream.jsonEvents(ConsumerEventSchema).map((e) => e.source);
+      expect(sources).not.toContain('github');
+      expect(stream.jsonEvents(ConsumerEventSchema).map((e) => e.payload.id)).not.toContain(`gh-${ghDelivery}`);
     },
   );
 });

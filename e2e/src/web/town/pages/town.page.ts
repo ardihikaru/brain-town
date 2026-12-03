@@ -12,6 +12,7 @@ const ValleySchema = z.object({
       placed: z.boolean(),
       halls: z.array(z.string()),
       over: z.number().int().nonnegative(),
+      host: z.enum(['github', 'gitlab', 'both']).optional(),
       gate: z.union([z.literal(0), z.literal(1), z.literal(2), z.null()]).optional(),
     }),
   ),
