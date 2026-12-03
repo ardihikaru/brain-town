@@ -43,6 +43,18 @@ group than the integration's is rejected (`422`).
 Owner type (`organization` for a GitLab group, `user` for a personal namespace) is whatever the admin sets on the
 integration; GitLab payloads do not say it reliably, so it is never adopted from a delivery.
 
+### Owners and repos in the town
+
+`GET /api/town` lists the group as an owner and each project as a repo, with the same fields as for GitHub plus
+`kind`: `"gitlab"` for an owner whose webhook integration is a GitLab one (`"github"` for GitHub; omitted for an owner
+with no webhook integration). If one public owner name is backed by both a GitHub and a GitLab integration, `kind` is
+`"github"` (deterministic; the town also learns the host from events). A hidden owner still shows only its alias and
+`type` `""`; `kind` carries no name and stays.
+
+In the admin list (`GET /api/admin/integrations`) a GitLab integration has `events` (the `X-Gitlab-Event` values seen)
+and `repos[].hookEvents` per project, sorted, like GitHub. GitLab has no ping, so every authenticated delivery
+(accepted, ignored or skipped) adds its event name to the project's `hookEvents` and to `events`.
+
 ### Subscribed events
 
 | Tier | GitLab trigger | Why |

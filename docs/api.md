@@ -97,7 +97,7 @@ Masked snapshot the town page loads once to draw GitHub owners (gates) and their
 ```json
 {
   "owners": [
-    { "name": "ardihikaru", "type": "user", "hidden": false, "lastEventAt": "2026-11-23T08:00:00Z",
+    { "name": "ardihikaru", "type": "user", "kind": "github", "hidden": false, "lastEventAt": "2026-11-23T08:00:00Z",
       "repos": [ { "name": "brain-town", "hidden": false, "lastEventAt": "2026-11-23T08:00:00Z" },
                  { "name": "Product A", "hidden": true } ] }
   ],
@@ -105,10 +105,12 @@ Masked snapshot the town page loads once to draw GitHub owners (gates) and their
 }
 ```
 
-- `owners`: one per org that has a product or is the org of a `github` integration, sorted by `name`. `name` is
+- `owners`: one per org that has a product or is the org of a `github` or `gitlab` integration, sorted by `name`. `name` is
   the org's public name: its alias when the org is hidden, or public with a custom alias (see Masking), else the
   org key. `type` is the integration's `ownerType` (`user`,
   `organization`, or `""`); it is always `""` for hidden owners, since the type of an alias would reveal a personal account.
+  `kind` is `"github"` or `"gitlab"`, from the webhook integration whose org is the owner (omitted when there is
+  none; `"github"` when both kinds share the org). It reveals no name, so hidden owners keep it.
 - `repos` (and `unowned`, the products with no org): `name` is the public product name exactly as `/events`
   publishes it (alias when the product or its org is hidden). Repos sharing a public name inside one owner are
   merged, so a hidden org shows only distinct aliases. Sorted by `name`; arrays are never `null`.
@@ -176,7 +178,7 @@ diff, no PR body and no login in the frame. The contract is
 `docs/integrations/gaos-consumer.md`.
 
 Integration objects carry `events` (the events subscribed on a GitHub webhook, from its last `ping`; `[]` until
-then). `secretEnc` and `tokenHash` are never returned. A `github` integration has no token hash; its
+then; for GitLab, the `X-Gitlab-Event` values seen on authenticated deliveries, as GitLab has no ping). `secretEnc` and `tokenHash` are never returned. A `github` integration has no token hash; its
 `tokenHint` is the last 4 characters of the secret, and its `ingestPath` is `/ingest/github/<id>`.
 
 Integration objects also carry `ownerType` (`"user"`, `"organization"` or `""` while unknown; always present). It is set
