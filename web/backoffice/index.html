@@ -1361,7 +1361,7 @@ function tzFill(sel){ const have=new Set(), mk=(v,t)=>{ const o=document.createE
   try{ const all=Intl.supportedValuesOf('timeZone').filter(z=>!have.has(z)); if(all.length){ const g2=document.createElement('optgroup'); g2.label='All zones\u2026'; all.forEach(z=>g2.append(mk(z,z))); sel.append(g2); } }catch(e){} }
 function tzSet(z){ const sel=$('tz'); if(!z) z='Asia/Jakarta'; if(![...sel.options].some(o=>o.value===z)) sel.querySelector('optgroup').prepend(Object.assign(document.createElement('option'),{value:z,textContent:z})); sel.value=z; tzApply(); }
 function tzApply(){ let z=$('tz').value||'Asia/Jakarta'; try{ setBoTz(z); }catch(e){ setBoTz('Asia/Jakarta'); }
-  tzPreview(); $('tail').innerHTML=''; EVENTS.slice(0,14).reverse().forEach(ev=>$('tail').prepend(tailRow(ev))); await csLoad(); paintLog(); }
+  tzPreview(); $('tail').innerHTML=''; EVENTS.slice(0,14).reverse().forEach(ev=>$('tail').prepend(tailRow(ev))); paintLog(); }
 let tzDirty=false;
 function tzPreview(){ $('tz-now').textContent='Now: '+BO_TZF.hm.format(new Date())+' '+BO_TZF.label+(tzDirty?' (not saved)':''); }
 function tzTick(){ tzPreview(); setTimeout(tzTick,60000-Date.now()%60000+5); }
