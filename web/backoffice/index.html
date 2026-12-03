@@ -912,7 +912,7 @@ function ownerCard(i){ const [cl,tx]=ownerState(i), k=ownerKind(i), id=esc(i.id)
     <div class="row"><a href="#integration-${id}"><button class="primary" tabindex="-1">Repos</button></a><a href="#setup-${id}"><button tabindex="-1">Setup guide</button></a><button data-pause="${id}">${i.state==='paused'?'Resume':'Pause'}</button>${renameBtn(i)}<button class="quiet" data-rotate="${id}">Rotate secret</button><button type="button" class="quiet danger" data-delete="${id}" data-testid="int-delete-${id}" aria-label="Delete ${esc(intTitle(i))}">Delete</button></div></div>`; }
 function plainCard(i){ const [cl,tx]=stateOf(i), id=esc(i.id), qa=i.kind==='qa', an=i.kind==='animora'; return `<div class="panel icard" style="border-top-color:${KCOL[i.kind]}"${qa?` data-testid="qa-card-${id}"`:an?` data-testid="animora-card-${id}"`:''}><div class="row"><h2 class="grow" style="overflow-wrap:anywhere" dir="auto" data-testid="int-name-${id}">${esc(i.name)}</h2><span class="pill ${cl}" style="margin-left:auto"><i></i>${tx}</span></div>
     ${qa?`<p class="small muted" data-testid="qa-card-org-${id}">${i.org?`org <b style="font-weight:500" dir="auto">${esc(i.org)}</b>`:'No org set'}</p>${i.org?orgAliasField(i.org,'qa-'+i.id):oaNone('qa-'+i.id)}`:''}${an?`<p class="small muted" data-testid="animora-card-feed-${id}">${i.feedUrl?'Feed pulled every 5 min':'Push only'}</p>`:''}<dl><div><dt>Last event</dt><dd data-ago="${i.id}">${ago(i.last)}</dd></div><div><dt>Today</dt><dd>${i.today}</dd></div><div><dt>Rejected</dt><dd>${i.err}</dd></div></dl>
-    <div class="row"><a href="#setup-${i.id}"><button class="primary" tabindex="-1">Setup guide</button></a><button data-pause="${i.id}">${i.state==='paused'?'Resume':'Pause'}</button>${renameBtn(i)}<button class="quiet" data-rotate="${i.id}">Rotate secret</button><button type="button" class="quiet danger" data-delete="${id}" data-testid="int-delete-${id}" aria-label="Delete ${esc(intTitle(i))}">Delete</button></div></div>`; }
+    <div class="row"><a href="#setup-${id}"><button class="primary" tabindex="-1">Setup guide</button></a><button data-pause="${id}">${i.state==='paused'?'Resume':'Pause'}</button>${renameBtn(i)}<button class="quiet" data-rotate="${id}">Rotate secret</button><button type="button" class="quiet danger" data-delete="${id}" data-testid="int-delete-${id}" aria-label="Delete ${esc(intTitle(i))}">Delete</button></div></div>`; }
 const GL_INFO='<button type="button" class="quiet glinfo" data-gl-guide data-testid="gl-guide-open" aria-label="GitLab setup guide" title="Step-by-step GitLab setup guide" aria-haspopup="dialog"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7v4.5M8 4.6v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="glinfo-t">Setup guide</span></button>';
 const codeEmpty=k=>k==='github'?'<div class="panel pad code-empty" data-testid="code-empty-github"><p class="small muted">No GitHub owner yet. Add an organization or a personal account; it needs no GitHub token.</p></div>'
   :'<div class="panel pad code-empty" data-testid="code-empty-gitlab"><p class="small muted">No GitLab group yet. Read the setup guide first: you need the Maintainer role on each project, and your GitLab server must reach this host.</p><button type="button" class="primary" data-gl-guide data-testid="gl-guide-open-empty">Open the setup guide</button></div>';
@@ -974,7 +974,7 @@ async function ghCreateSubmit(){ const f=$('gh-create'), sel=f.querySelector('in
   INTS.push(rec); fillFilters(); paintIntegrations(); paintHealth(); closeGhCreate(false); location.hash=(ownerType==='user'?'#integration-':'#setup-')+rec.id; }
 /* GitLab: one integration per group or user; the project webhooks all share its URL and secret token */
 const GL_NAME_RE=/^[A-Za-z0-9_](?:[A-Za-z0-9_.-]{0,253}[A-Za-z0-9_-])?$/;
-let glCreateWanted=false;
+let glCreateWanted=false; let pendingFocus=null;
 const glOwnerClean=v=>v.trim().replace(/^@/,'').replace(/^https?:\/\/[^/]+\//i,'').replace(/\/+$/,'');
 function glCreateErr(html,el){ const e=$('gl-owner-err'); e.innerHTML=html; e.hidden=false; if(el){ if(el.id==='gl-owner') el.setAttribute('aria-invalid','true'); el.focus(); } }
 function glCreateClearErr(){ const e=$('gl-owner-err'); if(!e) return; e.hidden=true; e.textContent=''; $('gl-owner').removeAttribute('aria-invalid'); }
@@ -1102,6 +1102,7 @@ async function feedSave(){ const i=su, inp=$('su-feed'), err=$('su-feed-err'), b
   undo(); paintIntegrations(); toast(v?'Brain Town pulls this feed every 5 minutes':'Feed pulling turned off'); }
 function openSetup(id){ if(id==='new-gitlab'){ glCreateWanted=true; location.replace('#integrations'); return; } let i=INTS.find(x=>x.id===id); if(!i&&LIVE&&id.startsWith('new-')&&id!=='new-github'&&id!=='new-qa'&&KIND[id.slice(4)]){ liveCreate(id.slice(4)); return; } if(!i){ const k=id.replace('new-',''); if(!KIND[k]) return location.hash='#integrations'; i={id:k+'-new',kind:k,name:KIND[k].label+' (new)',state:'waiting',today:0,err:0,last:0,draft:true,events:[]}; }
   if(!su||su.id!==i.id) delete OA_DRAFT.qasetup;
+  $('su-delete').disabled=false; $('su-delete').removeAttribute('aria-busy');
   ghSecClear('su'); ghPopClose(false); su=i; const k=i.kind, K=KIND[k], url=`${LIVE?location.origin:HOST}/ingest/${k}/${i.id}`;
   $('su-title').textContent=i.name; $('su-rename').hidden=!!i.draft; $('su-delete').parentNode.hidden=!!i.draft; $('su-delete').setAttribute('aria-label','Delete '+intTitle(i)); $('su-lede').textContent=K.lede; const [cl,tx]=stateOf(i); $('su-pill').className='pill '+cl; $('su-pill').innerHTML='<i></i>'+tx;
   let steps={
@@ -1138,7 +1139,7 @@ function openSetup(id){ if(id==='new-gitlab'){ glCreateWanted=true; location.rep
 function setWait(i){ if(i.kind==='gitlab'){ if(i.last){ $('wait-title').textContent='Connected'; $('wait-text').textContent='Last delivery '+ago(i.last)+'. Each delivery sends one more figure through the gate.'; } else { $('wait-title').textContent='Waiting for GitLab’s test'; $('wait-text').textContent='In GitLab, select Test, then Push events on the webhook, and the figure walks in.'; } return; }
   if(i.kind==='github'){ if(i.last){ $('wait-title').textContent='Connected'; $('wait-text').textContent='Last delivery '+ago(i.last)+'. Each delivery sends one more figure through the gate.'; } else { $('wait-title').textContent='Waiting for GitHub’s ping'; $('wait-text').textContent='Save the webhook in GitHub and the figure walks in.'; } return; }
   if(i.last){ $('wait-title').textContent='Connected'; $('wait-text').textContent='Last event '+ago(i.last)+'. Each test event sends one more figure through the gate.'; } else if(i.kind==='animora'){ $('wait-title').textContent='Waiting for the first video'; $('wait-text').textContent='The figure stands at the gate until Animora renders or publishes a video. Send a test event to see it walk in.'; } else { $('wait-title').textContent='Waiting for the first event'; $('wait-text').textContent='The figure stands at the gate until this platform sends something. Send a test event to see it walk in.'; } }
-$('su-test').onclick=()=>{ if(!su) return; if(LIVE){ liveTest(su); return; } const first=!su.last; if(su.draft){ INTS.push(su); delete su.draft; su.id=su.kind+'-'+(INTS.length); paintIntegrations(); fillFilters(); const fb=document.querySelector('[data-testid=su-feed-save]'); if(fb){ fb.disabled=false; $('su-feed-help').textContent='Leave empty to use pushes only.'; } }
+$('su-test').onclick=()=>{ if(!su) return; if(LIVE){ liveTest(su); return; } const first=!su.last; if(su.draft){ INTS.push(su); delete su.draft; su.id=su.kind+'-'+(INTS.length); $('su-delete').parentNode.hidden=false; $('su-delete').setAttribute('aria-label','Delete '+intTitle(su)); paintIntegrations(); fillFilters(); const fb=document.querySelector('[data-testid=su-feed-save]'); if(fb){ fb.disabled=false; $('su-feed-help').textContent='Leave empty to use pushes only.'; } }
   su.state='ok'; let ev; if(su.kind==='github'){ su.events=[...GH_DEMO]; ev={id:ulid(),type:'ping',int:su.id,kind:'github',at:Date.now(),data:{type:'ping',org:su.org,data:{events:su.events}},sum:'TEST · ping '+su.events.length+' events',st:'ok',err:''}; } else if(su.kind==='gitlab'){ su.events=[...new Set([...(su.events||[]),'Push Hook'])]; let pr=su.repos.find(r=>r.name==='demo-project'); if(!pr){ pr={name:'demo-project',private:false,events:[],last:0,lastErr:0,today:0,rejected:0,product:'',vis:'public',alias:'',aliasCustom:false,defaultAlias:''}; su.repos.push(pr); } if(!pr.events.includes('Push Hook')) pr.events=[...pr.events,'Push Hook'];
     ev={id:ulid(),type:'repo.pushed',int:su.id,kind:'gitlab',at:Date.now(),data:{org:su.org,repo:'demo-project',commits:1,branch:'main'},sum:'TEST · '+su.org+'/demo-project 1 commit',st:'ok',err:''}; } else { ev=makeEvent(su,{qa:'qa.run.started',gaos:'task.created',site:'article.published',animora:'video.rendered'}[su.kind]); ev.sum='TEST · '+ev.sum; } ingest(ev);
   if(first) wait.release(); else wait.add(su.kind); $('su-steps').lastElementChild.classList.add('done'); const [cl,tx]=stateOf(su); $('su-pill').className='pill '+cl; $('su-pill').innerHTML='<i></i>'+tx; setWait(su); if(su.kind==='github'){ ghRepaint(true); toast('Ping simulated: '+su.events.length+' events ticked (demo)'); } else if(su.kind==='gitlab'){ glEventsPaint(); toast('Test push simulated (demo)'); } else toast('Test event sent and accepted'); };
@@ -1399,6 +1400,7 @@ function openOwner(id){ const i=INTS.find(x=>x.id===id);
   if(!i){ location.replace('#integrations'); toast('That integration no longer exists.'); return; }
   if(!isHook(i)){ location.replace('#setup-'+id); return; }
   if(!own||own.id!==i.id) delete OA_DRAFT.owner;
+  $('own-delete').disabled=false; $('own-delete').removeAttribute('aria-busy');
   own=i; ownDirty=false; ownBusy=0; ghSecClear('own'); $('own-hook').querySelectorAll('[data-testid=own-sec-503]').forEach(x=>x.remove());
   $('own-url-wrap').innerHTML=field('Payload URL',ownUrl(i),'own-url'); $('own-sec-wrap').innerHTML=ghSecHTML(secLabel(i),'own'); $('own-hook-info').innerHTML=i.kind==='gitlab'?GL_INFO.replace('data-testid="gl-guide-open"',`data-gl-int="${esc(i.id)}" data-testid="gl-guide-open-owner"`):'';
   const add=$('own-add'); add.dataset.ownerType=ownerKind(i)==='user'?'user':'organization'; add.innerHTML=ownAddHTML(i); if(i.kind==='github'&&ownerKind(i)==='user') $('own-script').textContent=ghScript(i,'');
@@ -1610,10 +1612,12 @@ async function intDelete(id,btn){ const i=INTS.find(x=>x.id===id); if(!i) return
   const t=intTitle(i);
   if(!confirm(isHook(i)?'Delete “'+t+'”? Its webhook URL and secret stop working at once; the senders’ webhooks will get 401 from now on. This cannot be undone.':'Delete “'+t+'”? Its ingest URL and token stop working at once; the sender will get 401 from now on. This cannot be undone.')) return;
   let msg='Integration deleted';
+  pendingFocus=null;
   if(LIVE){ if(btn){ btn.disabled=true; btn.setAttribute('aria-busy','true'); }
     const r=await apiCall('DELETE','/api/admin/integrations/'+encodeURIComponent(id));
+    if(btn){ btn.disabled=false; btn.removeAttribute('aria-busy'); }
     if(r.status===404) msg='That integration was already deleted.';
-    else if(!r.ok){ if(btn){ btn.disabled=false; btn.removeAttribute('aria-busy'); } toast(r.data&&r.data.error||'Could not delete the integration'); return; } }
+    else if(!r.ok){ toast(r.data&&r.data.error||'Could not delete the integration'); return; } }
   const k=i.kind, n=INTS.filter(x=>x.kind===k).findIndex(x=>x.id===id), at=INTS.findIndex(x=>x.id===id);
   if(at<0) return;
   if(ren) renClose(false);
@@ -1624,7 +1628,7 @@ async function intDelete(id,btn){ const i=INTS.find(x=>x.id===id); if(!i) return
     if(!el){ const h=document.querySelector('.page[data-page="integrations"] h1'); if(h){ h.setAttribute('tabindex','-1'); el=h; } }
     if(el) el.focus({preventScroll:false}); };
   const h=location.hash.slice(1);
-  if(h==='integration-'+id||h==='setup-'+id){ addEventListener('hashchange',()=>setTimeout(focusAfter,200),{once:true}); location.replace('#integrations'); }
+  if(h==='integration-'+id||h==='setup-'+id){ pendingFocus=focusAfter; location.replace('#integrations'); }
   else focusAfter(); }
 $('own-delete').onclick=e=>{ const h=location.hash.slice(1); if(h.startsWith('integration-')) intDelete(h.slice(12),e.currentTarget); };
 $('su-delete').onclick=e=>{ const h=location.hash.slice(1); if(h.startsWith('setup-')) intDelete(h.slice(6),e.currentTarget); };
@@ -1676,7 +1680,7 @@ function route(){ if($('app').hidden) return; let h=location.hash.slice(1)||'das
   document.querySelectorAll('#rail nav a').forEach(a=>{ const on=a.getAttribute('href')==='#'+(page==='setup'||page==='owner'?'integrations':page); on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'); }); placeMark();
   $('drawer').classList.remove('on'); ghPopClose(false); glGuideClose(false); if(glPollT){ clearInterval(glPollT); glPollT=0; } ghSecClear('su'); ghSecClear('own'); clearTimeout(swapT);
   const swap=()=>{ pages.forEach(p=>p.classList.remove('on','leave','enter')); next.style.setProperty('--dx',dx); next.classList.add('on'); void next.offsetWidth; next.classList.add('enter'); curPage=page;
-    if(page==='setup') openSetup(h.slice(6)); if(page==='owner') openOwner(h.slice(12)); glPollSync(); if(page==='integrations'){ paintIntegrations(); if(ghCreateWanted){ ghCreateWanted=false; openGhCreate(); } if(qaCreateWanted){ qaCreateWanted=false; openQaCreate(); } if(glCreateWanted){ glCreateWanted=false; openGlCreate(); } } if(page==='dashboard'){ paintHealth(); drawChart(); } if(page==='products') paintProducts(); if(page==='events') paintLog(); if(page==='consumers') paintConsumers();
+    if(page==='setup') openSetup(h.slice(6)); if(page==='owner') openOwner(h.slice(12)); glPollSync(); if(page==='integrations'){ paintIntegrations(); if(ghCreateWanted){ ghCreateWanted=false; openGhCreate(); } if(qaCreateWanted){ qaCreateWanted=false; openQaCreate(); } if(glCreateWanted){ glCreateWanted=false; openGlCreate(); } if(pendingFocus){ const f=pendingFocus; pendingFocus=null; f(); } } if(page==='dashboard'){ paintHealth(); drawChart(); } if(page==='products') paintProducts(); if(page==='events') paintLog(); if(page==='consumers') paintConsumers();
     window.scrollTo(0,0); swapT=setTimeout(()=>next.classList.remove('enter'),1100); };
   if(prev&&!isStill()){ const w=$('wipe'); w.style.transformOrigin=dir>0?'left':'right'; w.classList.remove('go'); void w.offsetWidth; w.classList.add('go'); pages.forEach(p=>p.classList.remove('enter')); prev.style.setProperty('--dx',dx); prev.classList.add('leave'); swapT=setTimeout(swap,150); }
   else swap(); }
