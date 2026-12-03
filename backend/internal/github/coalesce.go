@@ -56,13 +56,21 @@ type Coalescer struct {
 	Max    int
 	Now    func() time.Time // injectable clock
 	Tick   time.Duration    // how often Run looks for due rollups
+	Kind   string           // event kind stored on rollups: "github" or "gitlab"
+	Prefix string           // town event id prefix of rollups: "gh-roll-" or "gl-roll-"
 
 	mu   sync.Mutex
 	open map[string]*rollup
 	runs map[string]*runState
 }
 
+// NewCoalescer makes the GitHub coalescer.
 func NewCoalescer(st *store.Store, h *hub.Hub, window time.Duration, max int, now func() time.Time) *Coalescer {
+	return NewKindCoalescer("github", "gh-roll-", st, h, window, max, now)
+}
+
+// NewKindCoalescer makes a coalescer for one webhook kind; its rollups get ids prefix+<first delivery>.
+func NewKindCoalescer(kind, prefix string, st *store.Store, h *hub.Hub, window time.Duration, max int, now func() time.Time) *Coalescer {
 	if window <= 0 {
 		window = DefaultWindow
 	}
@@ -72,7 +80,7 @@ func NewCoalescer(st *store.Store, h *hub.Hub, window time.Duration, max int, no
 	if now == nil {
 		now = time.Now
 	}
-	return &Coalescer{St: st, Hub: h, Window: window, Max: max, Now: now, Tick: time.Second, open: map[string]*rollup{}, runs: map[string]*runState{}}
+	return &Coalescer{St: st, Hub: h, Window: window, Max: max, Now: now, Tick: time.Second, Kind: kind, Prefix: prefix, open: map[string]*rollup{}, runs: map[string]*runState{}}
 }
 
 // Add merges one delivery into its rollup, opening it when needed. Nothing here waits for the database.
@@ -297,13 +305,13 @@ func (c *Coalescer) emit(r *rollup) {
 	if r.typ == "ci.run" && r.run != nil {
 		c.ciState(r)
 	}
-	id := "gh-roll-" + r.Delivery
+	id := c.Prefix + r.Delivery
 	vis := ""
 	if r.Hidden {
 		vis = store.Hidden
 	}
 	ev, fresh := c.St.AddAccepted(store.Accept{
-		Integration: r.Integration, Kind: "github", Key: "roll-" + r.Delivery, ID: id, Type: r.typ, At: r.At,
+		Integration: r.Integration, Kind: c.Kind, Key: "roll-" + r.Delivery, ID: id, Type: r.typ, At: r.At,
 		Product: r.Repo, ProductName: r.Repo, Vis: vis, Org: r.Org,
 		Raw: envelope(id, r.typ, r.Org, r.Repo, r.Hidden, r.At, r.task, r.data),
 	})

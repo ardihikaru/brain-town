@@ -116,14 +116,14 @@ type Settings struct {
 const DefaultTimezone = "Asia/Jakarta"
 
 type state struct {
-	Integrations map[string]*Integration `json:"integrations"`
+	Integrations map[string]*Integration       `json:"integrations"`
 	Consumers    map[string]*consumer.Consumer `json:"consumers"`
-	Orgs         map[string]*Org         `json:"orgs"`
-	Products     map[string]*Product     `json:"products"`
-	Events       []Event                 `json:"events"` // oldest first
-	Seen         map[string]time.Time    `json:"seen"`
-	NextSeq      int64                   `json:"nextSeq"`
-	Settings     Settings                `json:"settings"`
+	Orgs         map[string]*Org               `json:"orgs"`
+	Products     map[string]*Product           `json:"products"`
+	Events       []Event                       `json:"events"` // oldest first
+	Seen         map[string]time.Time          `json:"seen"`
+	NextSeq      int64                         `json:"nextSeq"`
+	Settings     Settings                      `json:"settings"`
 }
 
 type Store struct {
@@ -365,12 +365,16 @@ func (st *Store) CreateSecretIntegration(kind, name, org, secretEnc, hint string
 	return i.public()
 }
 
-// RotateSecret replaces the sealed secret of a github integration.
+// IsWebhookKind reports whether an integration kind receives signed or secret-token webhooks from a code host
+// (a whsec_ secret, repos and owners) rather than a bearer token.
+func IsWebhookKind(k string) bool { return k == "github" || k == "gitlab" }
+
+// RotateSecret replaces the sealed secret of a github or gitlab integration.
 func (st *Store) RotateSecret(id, secretEnc, hint string) bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	i, ok := st.s.Integrations[id]
-	if !ok || i.Kind != "github" {
+	if !ok || !IsWebhookKind(i.Kind) {
 		return false
 	}
 	i.SecretEnc, i.TokenHint, i.TokenHash = secretEnc, hint, ""
@@ -447,7 +451,7 @@ func (st *Store) SetOwnerType(id, ownerType string) (Integration, bool) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	i, ok := st.s.Integrations[id]
-	if !ok || i.Kind != "github" || !ValidOwnerType(ownerType) {
+	if !ok || !IsWebhookKind(i.Kind) || !ValidOwnerType(ownerType) {
 		return Integration{}, false
 	}
 	i.OwnerType = ownerType
@@ -596,7 +600,7 @@ func (st *Store) RotateToken(id string) (string, bool) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	i, ok := st.s.Integrations[id]
-	if !ok || i.Kind == "github" { // github rotates its signing secret via RotateSecret
+	if !ok || IsWebhookKind(i.Kind) { // webhook kinds rotate its signing secret via RotateSecret
 		return "", false
 	}
 	plain, hash, hint := NewToken()
@@ -844,7 +848,7 @@ func (st *Store) touch(org, product, name, reportedVis, kind string) {
 	if p.Name == "" && name != "" {
 		p.Name, changed = name, true
 	}
-	if label := map[string]string{"github": "GitHub", "qa": "QA", "gaos": "GAOS", "site": "Site", "animora": "Animora"}[kind]; label != "" && !slices.Contains(p.Sources, label) {
+	if label := map[string]string{"github": "GitHub", "gitlab": "GitLab", "qa": "QA", "gaos": "GAOS", "site": "Site", "animora": "Animora"}[kind]; label != "" && !slices.Contains(p.Sources, label) {
 		p.Sources, changed = append(p.Sources, label), true
 	}
 	if changed {

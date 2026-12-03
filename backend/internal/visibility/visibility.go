@@ -246,7 +246,7 @@ func Town(r Resolver, orgs []store.Org, products []store.Product, integrations [
 	typeOf := map[string]string{}
 	withGH := map[string]bool{}
 	for _, in := range integrations {
-		if in.Kind != "github" || in.Org == "" {
+		if !store.IsWebhookKind(in.Kind) || in.Org == "" {
 			continue
 		}
 		withGH[in.Org] = true
@@ -311,7 +311,7 @@ func Town(r Resolver, orgs []store.Org, products []store.Product, integrations [
 	byOrg := map[string]map[string]*acc{}
 	unowned := map[string]*acc{}
 	for _, p := range products {
-		if slices.Contains(p.Sources, "Animora") && !slices.Contains(p.Sources, "GitHub") {
+		if slices.Contains(p.Sources, "Animora") && !slices.Contains(p.Sources, "GitHub") && !slices.Contains(p.Sources, "GitLab") {
 			continue // Animora is a video studio, not a GitHub Valley gate or hall
 		}
 		if _, ok := orgByKey[p.Org]; p.Org == "" || !ok {
