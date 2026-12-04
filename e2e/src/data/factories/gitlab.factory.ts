@@ -18,6 +18,8 @@ export interface GitlabScope {
   /** Subgroups between the group and the project: path_with_namespace is `group/sub1/.../project`. */
   subgroups?: string[];
   visibilityLevel: GitlabVisibility;
+  /** The GitLab instance the project lives on (hostname of web_url); defaults to gitlab.example.com. */
+  host?: string;
 }
 
 export const ZERO_SHA = '0000000000000000000000000000000000000000';
@@ -40,8 +42,9 @@ function namespacePath(scope: GitlabScope): string {
 
 function projectPart(scope: GitlabScope): GitlabPayload {
   const pathWithNamespace = `${namespacePath(scope)}/${scope.project}`;
-  const webUrl = `https://gitlab.example.com/${pathWithNamespace}`;
-  const sshUrl = `git@gitlab.example.com:${pathWithNamespace}.git`;
+  const host = scope.host ?? 'gitlab.example.com';
+  const webUrl = `https://${host}/${pathWithNamespace}`;
+  const sshUrl = `git@${host}:${pathWithNamespace}.git`;
   const httpUrl = `${webUrl}.git`;
   return {
     id: number(),
@@ -282,7 +285,7 @@ export function buildMergeRequestHook(
   scope: GitlabScope,
   action: string,
   mr: GitlabMergeRequest = buildGitlabMergeRequest(),
-  options: { username?: string } = {},
+  options: { username?: string; changes?: GitlabPayload } = {},
 ): GitlabPayload {
   const project = projectPart(scope);
   const user = userPart(options.username ?? buildGitlabUsername());
@@ -310,7 +313,7 @@ export function buildMergeRequestHook(
       labels: [],
     },
     labels: [],
-    changes: {},
+    changes: options.changes ?? {},
     assignees: [],
     reviewers: [],
   };
@@ -462,4 +465,21 @@ export function withoutPathWithNamespace(payload: GitlabPayload): GitlabPayload 
   const project = { ...(payload.project as Record<string, unknown>) };
   delete project.path_with_namespace;
   return { ...payload, project };
+}
+
+/** The project object's id, as GitLab sent it (the number data.gitlab.projectId must equal). */
+export function projectIdOf(payload: GitlabPayload): number {
+  return (payload.project as { id: number }).id;
+}
+
+/** The same payload with one field removed from the project object. */
+export function withoutProjectField(payload: GitlabPayload, field: 'id' | 'web_url'): GitlabPayload {
+  const project = { ...(payload.project as Record<string, unknown>) };
+  delete project[field];
+  return { ...payload, project };
+}
+
+/** `changes` of a Merge Request Hook `update` that takes a merge request out of draft. */
+export function draftToReadyChanges(): GitlabPayload {
+  return { draft: { previous: true, current: false } };
 }

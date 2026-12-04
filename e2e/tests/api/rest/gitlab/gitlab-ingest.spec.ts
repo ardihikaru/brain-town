@@ -26,7 +26,10 @@ import {
   buildPipelineHook,
   buildPush,
   buildTagPush,
+  draftToReadyChanges,
+  projectIdOf,
   withoutPathWithNamespace,
+  withoutProjectField,
   withoutVisibility,
   type GitlabPayload,
 } from '@data/factories/gitlab.factory';
@@ -308,7 +311,16 @@ test.describe('ingest · gitlab webhook', () => {
       expect(events.map((e) => e.type)).toEqual(['pr.closed', 'pr.merged', 'pr.opened']);
       const opened = GitlabEnvelopeSchema.parse(events[2]?.raw);
       expect(opened.task).toMatchObject({ id: String(mr.iid), kind: 'pr', title: mr.title });
-      expect(opened.data).toEqual({ pr: mr.iid, issue: issue.iid, draft: true });
+      expect(opened.data).toEqual({
+        pr: mr.iid,
+        issue: issue.iid,
+        draft: true,
+        gitlab: {
+          host: 'gitlab.example.com',
+          pathWithNamespace: `${scope.group}/${scope.project}`,
+          projectId: expect.any(Number),
+        },
+      });
       expect(GitlabEnvelopeSchema.parse(events[1]?.raw).data).toMatchObject({ pr: mr.iid, issue: issue.iid });
     },
   );
@@ -670,6 +682,136 @@ test.describe('ingest · gitlab webhook', () => {
       await expectJson(response, GitlabIgnoredSchema, 202);
       const events = await expectJson(await adminApi.events({ integration: target.id }), AdminEventListSchema);
       expect(events).toEqual([]);
+    },
+  );
+
+  test(
+    'every merge request event carries data.gitlab in the stored envelope and not in the public view (TC-ING-108)',
+    { tag: [Tag.smoke] },
+    async ({ apiContextFor, adminApi, cleanup }) => {
+      const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
+      const scope = buildGitlabScope({ host: 'gitlab.team.example' });
+      const mr = buildGitlabMergeRequest();
+
+      for (const action of ['open', 'merge', 'close']) {
+        const payload = buildMergeRequestHook(scope, action, mr);
+        await expectJson(
+          await gitlab.send(target.ingestPath, 'Merge Request Hook', payload, {
+            secret: target.secret,
+            idempotencyKey: uniqueId('delivery'),
+          }),
+          GitlabAcceptedSchema,
+          202,
+        );
+      }
+
+      const events = await expectJson(await adminApi.events({ integration: target.id }), AdminEventListSchema);
+      expect(events.map((e) => e.type).sort()).toEqual(['pr.closed', 'pr.merged', 'pr.opened']);
+      for (const e of events) {
+        expect(GitlabEnvelopeSchema.parse(e.raw).data).toMatchObject({
+          gitlab: {
+            host: 'gitlab.team.example',
+            pathWithNamespace: `${scope.group}/${scope.project}`,
+            projectId: expect.any(Number),
+          },
+        });
+        expect(JSON.stringify(e.public)).not.toContain('pathWithNamespace');
+        expect((e.public.payload.data as Record<string, unknown>)?.gitlab).toBeUndefined();
+      }
+    },
+  );
+
+  test(
+    'a project id or web_url that is missing leaves data.gitlab out and the event is still stored (TC-ING-109)',
+    { tag: [Tag.regression] },
+    async ({ apiContextFor, adminApi, cleanup }) => {
+      const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
+      const scope = buildGitlabScope();
+      const whole = buildMergeRequestHook(scope, 'open', buildGitlabMergeRequest());
+      const hooks: GitlabPayload[] = [
+        withoutProjectField(whole, 'id'),
+        withoutProjectField(buildMergeRequestHook(scope, 'open', buildGitlabMergeRequest()), 'web_url'),
+      ];
+      expect(projectIdOf(whole)).toEqual(expect.any(Number));
+
+      for (const payload of hooks) {
+        await expectJson(
+          await gitlab.send(target.ingestPath, 'Merge Request Hook', payload, {
+            secret: target.secret,
+            idempotencyKey: uniqueId('delivery'),
+          }),
+          GitlabAcceptedSchema,
+          202,
+        );
+      }
+
+      const events = await expectJson(await adminApi.events({ integration: target.id }), AdminEventListSchema);
+      expect(events).toHaveLength(2);
+      for (const e of events) {
+        const data = GitlabEnvelopeSchema.parse(e.raw).data ?? {};
+        expect(data).toHaveProperty('pr');
+        expect(data).not.toHaveProperty('gitlab');
+      }
+    },
+  );
+
+  test(
+    'the integration is pinned to the host of its first delivery and another host is refused (422, field project) (TC-ING-110)',
+    { tag: [Tag.smoke] },
+    async ({ apiContextFor, adminApi, cleanup }) => {
+      const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
+      const scope = buildGitlabScope({ host: 'gitlab.first.example' });
+      const send = (payload: GitlabPayload) =>
+        gitlab.send(target.ingestPath, 'Issue Hook', payload, {
+          secret: target.secret,
+          idempotencyKey: uniqueId('delivery'),
+        });
+
+      await expectJson(await send(buildIssueHook(scope, 'open')), GitlabAcceptedSchema, 202);
+      const pinned = await expectJson(await adminApi.listIntegrations(), IntegrationListSchema);
+      expect(pinned.find((i) => i.id === target.id)?.instance).toBe('gitlab.first.example');
+
+      await expectError(await send(buildIssueHook({ ...scope, host: 'gitlab.other.example' }, 'open')), 422, 'project');
+      const rejected = await expectJson(
+        await adminApi.events({ integration: target.id, delivery: 'rejected' }),
+        AdminEventListSchema,
+      );
+      expect(rejected).toHaveLength(1);
+      expect(rejected[0]).toMatchObject({ status: 422 });
+
+      await expectJson(await send(buildIssueHook(scope, 'open')), GitlabAcceptedSchema, 202);
+      const again = await expectJson(await adminApi.listIntegrations(), IntegrationListSchema);
+      expect(again.find((i) => i.id === target.id)?.instance).toBe('gitlab.first.example');
+    },
+  );
+
+  test(
+    'a merge request update that turns a draft into a ready one is stored as pr.opened with draft false (TC-ING-111)',
+    { tag: [Tag.smoke] },
+    async ({ apiContextFor, adminApi, cleanup }) => {
+      const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
+      const scope = buildGitlabScope();
+      const mr = buildGitlabMergeRequest({ draft: false });
+
+      await expectJson(
+        await gitlab.send(
+          target.ingestPath,
+          'Merge Request Hook',
+          buildMergeRequestHook(scope, 'update', mr, { changes: draftToReadyChanges() }),
+          { secret: target.secret, idempotencyKey: uniqueId('delivery') },
+        ),
+        GitlabAcceptedSchema,
+        202,
+      );
+
+      const events = await expectJson(await adminApi.events({ integration: target.id }), AdminEventListSchema);
+      expect(events.map((e) => e.type)).toEqual(['pr.opened']);
+      const data = GitlabEnvelopeSchema.parse(events[0]?.raw).data;
+      expect(data).toMatchObject({
+        pr: mr.iid,
+        draft: false,
+        gitlab: { pathWithNamespace: `${scope.group}/${scope.project}` },
+      });
     },
   );
 });
