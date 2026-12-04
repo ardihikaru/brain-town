@@ -17,6 +17,8 @@ import {
   buildPipelineHook,
   buildPush,
   buildTagPush,
+  draftToReadyChanges,
+  projectIdOf,
 } from '@data/factories/gitlab.factory';
 import { uniqueId } from '@utils/unique';
 import { Tag } from '@utils/tags';
@@ -262,6 +264,153 @@ test.describe('stream · gitlab events', () => {
       const sources = stream.jsonEvents(ConsumerEventSchema).map((e) => e.source);
       expect(sources).not.toContain('github');
       expect(stream.jsonEvents(ConsumerEventSchema).map((e) => e.payload.id)).not.toContain(`gh-${ghDelivery}`);
+    },
+  );
+
+  test(
+    'the consumer stream carries data.gitlab on pr.opened, pr.merged and pr.closed (TC-STR-096)',
+    { tag: [Tag.smoke] },
+    async ({ sse, apiContextFor, adminApi, cleanup, consumer }) => {
+      const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
+      const reader = await consumer({ scope: { kinds: ['gitlab'] } });
+      const stream = await sse.connect('consumer', { headers: { authorization: `Bearer ${reader.token}` } });
+      const scope = buildGitlabScope({ host: 'gitlab.team.example' });
+      const mr = buildGitlabMergeRequest();
+      const deliveries: Record<string, string> = {};
+      const projectIds: Record<string, number> = {};
+
+      for (const action of ['open', 'merge', 'close']) {
+        deliveries[action] = uniqueId('delivery');
+        const payload = buildMergeRequestHook(scope, action, mr);
+        projectIds[action] = projectIdOf(payload);
+        await expectJson(
+          await gitlab.send(target.ingestPath, 'Merge Request Hook', payload, {
+            secret: target.secret,
+            idempotencyKey: deliveries[action],
+          }),
+          GitlabAcceptedSchema,
+          202,
+        );
+      }
+
+      for (const [action, type] of [
+        ['open', 'pr.opened'],
+        ['merge', 'pr.merged'],
+        ['close', 'pr.closed'],
+      ] as const) {
+        const body = await stream.waitForJson(ConsumerEventSchema, (e) => e.payload.id === `gl-${deliveries[action]}`);
+        expect(body.type).toBe(type);
+        expect(body.payload.data).toMatchObject({
+          pr: mr.iid,
+          gitlab: {
+            host: 'gitlab.team.example',
+            pathWithNamespace: `${scope.group}/${scope.project}`,
+            projectId: projectIds[action],
+          },
+        });
+      }
+    },
+  );
+
+  test(
+    'the consumer stream carries data.gitlab on the pr.reviewed rollup (TC-STR-097)',
+    { tag: [Tag.regression] },
+    async ({ sse, apiContextFor, adminApi, cleanup, consumer }) => {
+      const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
+      const reader = await consumer({ scope: { kinds: ['gitlab'] } });
+      const stream = await sse.connect('consumer', { headers: { authorization: `Bearer ${reader.token}` } });
+      const scope = buildGitlabScope();
+      const mr = buildGitlabMergeRequest();
+
+      await expectJson(
+        await gitlab.send(target.ingestPath, 'Merge Request Hook', buildMergeRequestHook(scope, 'approval', mr), {
+          secret: target.secret,
+          idempotencyKey: uniqueId('delivery'),
+        }),
+        GitlabAcceptedSchema,
+        202,
+      );
+
+      const body = await stream.waitForJson(
+        ConsumerEventSchema,
+        (e) => e.type === 'pr.reviewed' && e.productKey === scope.project,
+        ROLLUP_WINDOW_MS + 10_000,
+      );
+      expect(body.payload.data).toMatchObject({
+        pr: mr.iid,
+        approved: 1,
+        gitlab: { host: 'gitlab.example.com', pathWithNamespace: `${scope.group}/${scope.project}` },
+      });
+    },
+  );
+
+  test(
+    'a draft turning ready is pushed as pr.opened with draft false and data.gitlab (TC-STR-098)',
+    { tag: [Tag.smoke] },
+    async ({ sse, apiContextFor, adminApi, cleanup, consumer }) => {
+      const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
+      const reader = await consumer({ scope: { kinds: ['gitlab'] } });
+      const stream = await sse.connect('consumer', { headers: { authorization: `Bearer ${reader.token}` } });
+      const scope = buildGitlabScope();
+      const mr = buildGitlabMergeRequest();
+      const delivery = uniqueId('delivery');
+
+      await expectJson(
+        await gitlab.send(
+          target.ingestPath,
+          'Merge Request Hook',
+          buildMergeRequestHook(scope, 'update', mr, { changes: draftToReadyChanges() }),
+          { secret: target.secret, idempotencyKey: delivery },
+        ),
+        GitlabAcceptedSchema,
+        202,
+      );
+
+      const body = await stream.waitForJson(ConsumerEventSchema, (e) => e.payload.id === `gl-${delivery}`);
+      expect(body.type).toBe('pr.opened');
+      expect(body.payload.data).toMatchObject({
+        pr: mr.iid,
+        draft: false,
+        gitlab: { pathWithNamespace: `${scope.group}/${scope.project}` },
+      });
+    },
+  );
+
+  test(
+    'the public stream never carries data.gitlab, for a public and a private project, while the consumer stream does (TC-STR-099)',
+    { tag: [Tag.smoke] },
+    async ({ sse, apiContextFor, adminApi, cleanup, consumer }) => {
+      const { gitlab, target } = await setupGitlab({ apiContextFor, adminApi, cleanup });
+      const reader = await consumer({ scope: { kinds: ['gitlab'] } });
+      const pub = await sse.connect('public');
+      const priv = await sse.connect('consumer', { headers: { authorization: `Bearer ${reader.token}` } });
+      const mr = buildGitlabMergeRequest();
+      const ids: string[] = [];
+      const group = buildGitlabScope().group;
+
+      for (const visibilityLevel of [20, 0] as const) {
+        const delivery = uniqueId('delivery');
+        ids.push(`gl-${delivery}`);
+        await expectJson(
+          await gitlab.send(
+            target.ingestPath,
+            'Merge Request Hook',
+            buildMergeRequestHook(buildGitlabScope({ group, visibilityLevel }), 'open', mr),
+            { secret: target.secret, idempotencyKey: delivery },
+          ),
+          GitlabAcceptedSchema,
+          202,
+        );
+      }
+
+      for (const id of ids) {
+        const publicBody = await pub.waitForJson(GitlabPublicEventSchema, (e) => e.payload.id === id);
+        expect(publicBody.type).toBe('pr.opened');
+        expect(publicBody.payload.data).not.toHaveProperty('gitlab');
+        expect(JSON.stringify(publicBody)).not.toContain('pathWithNamespace');
+        const consumerBody = await priv.waitForJson(ConsumerEventSchema, (e) => e.payload.id === id);
+        expect(consumerBody.payload.data).toHaveProperty('gitlab');
+      }
     },
   );
 });

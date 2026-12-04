@@ -20,6 +20,8 @@ export const IntegrationSchema = z
     events: z.array(z.string()).nullish(),
     /** GitHub only: who owns the repos; "" until set at creation or adopted from the first payload. */
     ownerType: z.enum(['', 'user', 'organization']),
+    /** GitLab only: the instance host, adopted from the first accepted delivery (read-only). */
+    instance: z.string().optional(),
     tokenHint: z.string().length(4),
     createdAt: z.iso.datetime({ offset: true }),
     lastEventAt: z.string(),
