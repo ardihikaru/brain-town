@@ -66,8 +66,8 @@ ENV_FILE=.env.demo docker compose -p brain-town-demo --env-file .env.demo up -d 
   `/events` and `/admin/events` stay open. Rate limits: pages and API 20 r/s per client IP
   (burst 60); `/ingest/` 100 r/s (burst 300), because platform servers may send in batches.
   `/ingest/gitlab/` has its own location with `client_max_body_size 2m` (GitLab push payloads can pass nginx's 1 MB
-  default; the app accepts 2 MB). **The live edge on clino needs the same change** (copy the `location ^~ /ingest/gitlab/`
-  block from the reference file and reload nginx) before GitLab push payloads over 1 MB work; until then they get `413`.
+  default; the app accepts 2 MB). The live edge on clino carries the same block in both server blocks (checked
+  2026-12-04: a 1.5 MB body reaches the app, a 2.6 MB body gets `413` at the edge). Keep the two in step when either changes.
 - **App host:** this repo is checked out to `~/devel/projects/brain-town`, with `.env.demo` and
   `.env.prod` (mode 600, never committed). Containers bind only to the WireGuard address.
 - **Database:** a shared ArcadeDB server with one database per tenant. Brain Town has its
