@@ -146,6 +146,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if integ.Org != "" {
 		org = integ.Org
 	}
+	// The integration is bound to the GitLab host of its first accepted delivery.
+	host := hostOf(proj)
+	if integ.Instance != "" && host != "" && integ.Instance != host {
+		h.rejectRepo(iid, event, 422, "delivery is for another GitLab instance", repo)
+		reply(w, 422, "delivery is for another GitLab instance", "project")
+		return
+	}
 
 	at := h.now().UTC()
 	hidden := isHidden(proj)
@@ -171,6 +178,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.St.AdoptOrg(iid, org)
+		h.St.AdoptInstance(iid, host)
 		for _, ct := range cts {
 			d := delivery
 			if ct.Type != cts[0].Type { // one delivery, two rollups: keep their ids and dedupe keys apart
@@ -195,6 +203,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.St.AdoptOrg(iid, org)
+	h.St.AdoptInstance(iid, host)
 	h.Hub.Publish(ev)
 	reply(w, 202, accepted, "")
 }

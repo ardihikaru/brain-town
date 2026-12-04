@@ -128,7 +128,7 @@ func (a *Arcade) Load(ctx context.Context) (Snapshot, error) {
 		g := Integration{ID: str(r, "id"), Kind: str(r, "kind"), Name: str(r, "name"), Org: str(r, "org"), FeedURL: str(r, "feedUrl"),
 			TokenHash: str(r, "tokenHash"), TokenHint: str(r, "tokenHint"), CreatedAt: parseT(str(r, "createdAt")),
 			LastEventAt: parseT(str(r, "lastEventAt")), LastRejectedAt: parseT(str(r, "lastRejectedAt")),
-			SecretEnc: str(r, "secretEnc"), OwnerType: str(r, "ownerType")}
+			SecretEnc: str(r, "secretEnc"), OwnerType: str(r, "ownerType"), Instance: str(r, "instance")}
 		_ = json.Unmarshal([]byte(str(r, "events")), &g.Events)
 		_ = json.Unmarshal([]byte(str(r, "repos")), &g.Repos) // absent on records written before per-repo state
 		sn.Integrations = append(sn.Integrations, g)
@@ -214,10 +214,10 @@ func buildScript(ops []Op) (string, map[string]any) {
 		switch o.Kind {
 		case OpIntegration:
 			g := o.Integration
-			fmt.Fprintf(&sb, "UPDATE Integration SET id=%s, kind=%s, name=%s, org=%s, feedUrl=%s, tokenHash=%s, tokenHint=%s, createdAt=%s, lastEventAt=%s, lastRejectedAt=%s, secretEnc=%s, events=%s, ownerType=%s, repos=%s UPSERT WHERE id=%s;\n",
+			fmt.Fprintf(&sb, "UPDATE Integration SET id=%s, kind=%s, name=%s, org=%s, feedUrl=%s, tokenHash=%s, tokenHint=%s, createdAt=%s, lastEventAt=%s, lastRejectedAt=%s, secretEnc=%s, events=%s, ownerType=%s, instance=%s, repos=%s UPSERT WHERE id=%s;\n",
 				set("id", g.ID), set("kind", g.Kind), set("name", g.Name), set("org", g.Org), set("feed", g.FeedURL), set("th", g.TokenHash), set("hint", g.TokenHint),
 				set("ca", g.CreatedAt.UTC().Format(TimeFmt)), set("le", g.LastEventAt.UTC().Format(TimeFmt)), set("lr", g.LastRejectedAt.UTC().Format(TimeFmt)),
-				set("se", g.SecretEnc), set("ev", jsonStr(g.Events)), set("ot", g.OwnerType), set("repos", jsonStr(g.Repos)), k("id"))
+				set("se", g.SecretEnc), set("ev", jsonStr(g.Events)), set("ot", g.OwnerType), set("inst", g.Instance), set("repos", jsonStr(g.Repos)), k("id"))
 		case OpIntegrationDel:
 			fmt.Fprintf(&sb, "DELETE VERTEX FROM Integration WHERE id=%s;\n", set("id", o.Key))
 		case OpConsumer:

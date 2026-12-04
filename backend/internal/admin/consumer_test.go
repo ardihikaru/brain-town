@@ -264,3 +264,29 @@ func mustJSON(t *testing.T, v any) string {
 	}
 	return string(b)
 }
+
+// data.gitlab names the GitLab project for the consumer only: the public stream drops it, for a public product as
+// well as a hidden one, while the consumer stream carries it unmasked.
+func TestGitlabIdentityReachesOnlyTheConsumerStream(t *testing.T) {
+	for _, vis := range []string{"public", "hidden"} {
+		e := newEnv(t)
+		e.login()
+		id, tok := e.integration("qa", "QA")
+		_, ctoken := consumerToken(t, e, "gaos", `{"kinds":["qa"],"repos":["sipreport"]}`)
+		ev := `{"id":"q1","type":"qa.step","at":"2026-11-21T09:00:00Z","product":"sipreport","org":"sismedika","run":"r1","task":{"id":"T-1","title":"t","kind":"feature","column":"backlog"},"data":{"status":"passed","gitlab":{"host":"gitlab.example.test","pathWithNamespace":"grp/proj","projectId":7}}}`
+		if c, _, _ := e.do("POST", "/ingest/qa/"+id, tok, ev); c != 202 {
+			t.Fatal(c)
+		}
+		if c, _, _ := e.do("PUT", "/api/admin/products/sipreport", "", `{"visibility":"`+vis+`"}`); c != 200 {
+			t.Fatal(c)
+		}
+		pub := readStream(t, e, "/events?replay=10", "", 1)
+		if len(pub) != 1 || strings.Contains(pub[0], "gitlab") || strings.Contains(pub[0], "grp/proj") {
+			t.Errorf("%s: the public stream must not carry data.gitlab: %v", vis, pub)
+		}
+		frames := readStream(t, e, "/consumer/events?replay=10", ctoken, 1)
+		if len(frames) != 1 || !strings.Contains(frames[0], `"pathWithNamespace":"grp/proj"`) || !strings.Contains(frames[0], `"projectId":7`) {
+			t.Errorf("%s: the consumer stream must carry data.gitlab: %v", vis, frames)
+		}
+	}
+}

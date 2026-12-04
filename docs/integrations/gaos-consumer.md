@@ -44,7 +44,10 @@ So there are two streams:
 The consumer stream does **not** carry more source data. The GitHub payload is never
 stored, so the consumer receives the same reduced envelope the admin event log shows as
 `raw`: the product key, the owner, the task id, the task title and a small `data` map.
-**No diff, no PR body, no comment body, no login, no email.** A consumer that needs more
+**No diff, no PR body, no comment body, no login, no email.** The one addition is for GitLab merge requests
+(`pr.opened`, `pr.merged`, `pr.closed`, `pr.reviewed`): `payload.data.gitlab` is `{"host", "pathWithNamespace",
+"projectId"}` (hostname without scheme or port, `project.path_with_namespace`, numeric `project.id`), left out when any
+of them is missing. It is consumer-only: the public stream never carries it, whether the product is public or hidden. A consumer that needs more
 fetches it from the source itself.
 
 ## Setup

@@ -95,6 +95,10 @@ func keyRegexp(key string) *regexp.Regexp {
 // replaced by their aliases and titles, URLs and other free text are removed.
 func View(r Resolver, ev store.Event) map[string]any {
 	payload := clone(ev.Raw)
+	// data.gitlab (host, project path, project id) is for the GAOS consumer stream only, never public output.
+	if d, ok := payload["data"].(map[string]any); ok {
+		delete(d, "gitlab")
+	}
 	hidden, orgAlias, prodAlias := Aliases(r, ev)
 	if o, ok := orgOf(r, ev); ok && o.Visibility == store.Public && store.OrgAliasCustom(o) {
 		if _, ok := payload["org"].(string); ok {
