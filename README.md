@@ -139,6 +139,7 @@ contract in `docs/integrations/` that you can copy for your own platforms.
 | **[GAOS](https://github.com/ardihikaru/gaos)** | A graph-native agent operating system: product and task management for AI coding agents, with a design gate, a kanban, and integrations for an AI gateway and QA tools. Open source. | Every GAOS product is a hall, and every task is a person who queues, waits at the design gate, gets worked on by an agent and leaves when done. | [gaos.md](docs/integrations/gaos.md) |
 | **QA Tool** | The author's Playwright end-to-end testing tool. *Not open source yet; it will be released later.* | Each test run is a QA bot walking through its steps in the QA Lab, passing or failing each one. | [qa-tool.md](docs/integrations/qa-tool.md) |
 | **Animora** | The author's video studio: turns a script (naskah) into a rendered video and publishes it to YouTube, Facebook, Instagram and TikTok. | Rendered videos leave the Video Generator; published videos arrive at the YouTube, Facebook, Instagram or TikTok company, with schedules, failed publishes and newly connected accounts shown there too. Pushed by both Animora services, with a public `/feed.json` as pull fallback. | [animora.md](docs/integrations/animora.md) |
+| **AI Company** | The author's AI services: ai-manager (chat, vision), stt-manager (speech to text) and tts-manager (text to speech). | Each request is a person queuing at the AI Company in the AI, STT or TTS lane: waiting, then processing, then done. Pushed by the three services (request metadata only, never prompts or text). | [ai-company.md](docs/integrations/ai-company.md) |
 | **GitHub** | Organisation webhooks, or one webhook per repo for a personal account, signed with a per-owner secret. No code in another repo. | Issues are people at the org gate in GitHub Valley, pull requests are scrolls, CI runs are carts with job boxes, discussions are guests at the Tea House and stars are lanterns. Bursts are grouped; private repos arrive hidden. | [github.md](docs/integrations/github.md) |
 | **GitLab** | Self-hosted GitLab CE/EE project webhooks with a Secret token Brain Town generates. No access token, no code in another repo. | Same Valley as GitHub: groups are gates, projects are halls, issues are people, merge requests are scrolls and pipelines are carts. Private and internal projects arrive hidden. | [gitlab.md](docs/integrations/gitlab.md) |
 
@@ -209,6 +210,8 @@ Step-by-step, including redeploys: [`docs/deployment.md`](docs/deployment.md).
 - [x] Feed puller for JSON Feed 1.1 (`site` and `animora` integrations with a `feedUrl`).
 - [x] Animora (`POST /ingest/animora/<integration-id>`): rendered, scheduled, published and failed videos and
       connected accounts from both Animora services, plus its `/feed.json` pulled as a fallback.
+- [x] AI Company (`POST /ingest/ai/<integration-id>`): request started/finished events from ai-manager, stt-manager
+      and tts-manager.
 - [x] Prod town connects to `/events` by default; the demo keeps the simulator (`?sim=1`).
 - [ ] Screenshots and a short screen recording in the docs.
 

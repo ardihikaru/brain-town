@@ -19,7 +19,7 @@ platform repos; this service only receives (see `integrations/`).
 
 ## Ingest
 
-`POST /ingest/{gaos|qa|site|animora}/<integration-id>` with `Authorization: Bearer bt_live_…`.
+`POST /ingest/{gaos|qa|site|animora|ai}/<integration-id>` with `Authorization: Bearer bt_live_…`.
 Payloads and rules: [`integrations/`](integrations/). Tokens are stored as SHA-256 only and
 shown once, when an integration is created or its secret is rotated.
 
@@ -44,6 +44,13 @@ Animora events (`/ingest/animora/<id>`): `video.started`, `video.rendered`, `vid
 `youtube`, `facebook`, `instagram` or `tiktok` and `url` https, else `422` with `field` `data.<name>`. Every `video.*` type may carry an optional `data.code` (opaque video code, `[A-Za-z0-9_-]`, max 32; anything else is silently dropped, not `422`). `video.started` and `video.render_failed` also require `data.run` (opaque run id, `[A-Za-z0-9_-]`, max 64) and `data.stage` (`naskah` or `render`), else `422`; `video.rendered` may carry an optional `data.run` (invalid is dropped, not `422`). The stored event is
 rebuilt as `{"id","type","at","product":"@animora-video","org","data"}` (`org` from the integration, when set). Contract:
 [`integrations/animora.md`](integrations/animora.md).
+
+AI Company events (`/ingest/ai/<id>`): `ai.request.started` and `ai.request.finished`. `data.service` (`ai`, `stt` or `tts`),
+`data.request` (opaque sender-made id, `[A-Za-z0-9_-]`, max 64) and, on finished, `data.status` (`ok`, `error` or `rejected`)
+are required, else `422` with `field` `data.<name>` (checked in that order). `durationMs` (0 to 86400000, rounded),
+`operation` (`chat`, `vision`, `transcribe`, `stream`, `synthesize`, `voice`), `provider` and `model` are optional and
+silently dropped when invalid; every other `data` key is dropped. The stored event is rebuilt as
+`{"id","type","at","product":"@ai-company","org","data"}`. Contract: [`integrations/ai-company.md`](integrations/ai-company.md).
 
 ### GitLab
 
@@ -78,7 +85,7 @@ Grouped events (comments, reviews, pushes, labels, stars, CI runs, ...) are merg
 
 ## Streams
 
-- `GET /events`: public. Accepted events only, masked. `Last-Event-ID` replays missed events. `?replay=N` (1 to 500) starts a new subscriber with the newest N events, oldest first (ignored when `Last-Event-ID` is sent); `?kind=github|gitlab|gaos|qa|site|animora` keeps one source, for the replay and the live frames.
+- `GET /events`: public. Accepted events only, masked. `Last-Event-ID` replays missed events. `?replay=N` (1 to 500) starts a new subscriber with the newest N events, oldest first (ignored when `Last-Event-ID` is sent); `?kind=github|gitlab|gaos|qa|site|animora|ai` keeps one source, for the replay and the live frames.
 - `GET /admin/events`: admin session. Every delivery, raw payload plus the public view.
 
 Public `qa` events (every `/events` frame, including `Last-Event-ID` replay, and the public view in `/admin/events`)
@@ -122,7 +129,7 @@ Masked snapshot the town page loads once to draw GitHub owners (gates) and their
 One function, `visibility.View`, builds every public event output, and `visibility.Town` builds `/api/town`; both
 resolve names through `visibility.Aliases`, so hidden names are masked in one place. If the event's product or org is
 hidden, the product and org are replaced by their aliases ("Product A", "Org A") and task
-titles, URLs, step names, specs and failure reasons are removed (for `animora`: `title`, `url`, `channel` and `account`;
+titles, URLs, step names, specs and failure reasons are removed (for `ai`: `provider` and `model`, plus `caller`, `prompt` and `text` if they ever appear; `service`, `request`, `operation`, `status` and `durationMs` stay) (for `animora`: `title`, `url`, `channel` and `account`;
 `vendor`, `dueAt`, `publishedAt`, `language`, `duration`, `format` and `code` stay). Masking is applied when an
 event is read, so changing visibility also applies to events already stored. `/api/town` is computed on each
 request and never contains a hidden org key, hidden product key or product name.
@@ -147,7 +154,7 @@ Cookie session (`bt_session`, HttpOnly, SameSite=Strict). Bodies are JSON.
 | Method and path | Purpose |
 | --- | --- |
 | `POST /api/admin/login`, `/logout`; `GET /session` | Sign in (10 failures/min cap), out, check. |
-| `GET/POST /api/admin/integrations` | List (with today and rejected counts) or create (returns the token once). `kind` is `gaos`, `qa`, `site`, `animora`, `github` or `gitlab`. A `github` or `gitlab` create (a whsec_ secret, shown once) may carry `ownerType` (`user` or `organization`; anything else is `422`; ignored for other kinds). A `qa` create whose trimmed name equals another QA integration's name (case-insensitive) is `409` `{"error": "..."}`. |
+| `GET/POST /api/admin/integrations` | List (with today and rejected counts) or create (returns the token once). `kind` is `gaos`, `qa`, `site`, `animora`, `ai`, `github` or `gitlab`. A `github` or `gitlab` create (a whsec_ secret, shown once) may carry `ownerType` (`user` or `organization`; anything else is `422`; ignored for other kinds). A `qa` create whose trimmed name equals another QA integration's name (case-insensitive) is `409` `{"error": "..."}`. |
 | `PATCH/DELETE /api/admin/integrations/{id}` | Rename, set org, set `ownerType` (`github` and `gitlab` only, same validation), set `feedUrl` (https JSON Feed 1.1 URL of a `site` or `animora` integration, pulled every 5 minutes; empty disables), delete. Any kind can be renamed: `name` is trimmed, empty or over 80 characters is `422`, and a name another integration of the same kind already uses (trimmed, case-insensitive, excluding itself) is `409`; the same name on a different kind is fine. An unknown id is `404` first. A GitHub rename changes only the display name, never `org` or `ownerType`. Create keeps the `409` for `qa` only. |
 | `POST /api/admin/integrations/{id}/token` | Rotate the secret; the old one stops working. For a `github` or `gitlab` integration this makes a new `whsec_` secret (returned in the same `token` field). |
 | `GET /api/admin/integrations/{id}/secret` | `github` and `gitlab` only, `Cache-Control: no-store`: `{"secret":"whsec_…"}` so the setup page can show it again. `404` for an unknown id or another kind, `503` when it cannot be decrypted. |
