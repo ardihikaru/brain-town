@@ -11,7 +11,8 @@ src = open("src/backoffice.src.html", encoding="utf-8").read()
 tasks = {os.path.basename(f): open(f, encoding="utf-8").read()
          for f in sorted(glob.glob("artifacts/v1/*/brain-town/tasks/*.md"))}
 extra = {"brain-town-integration-animora.md": "docs/integrations/animora.md",
-         "brain-town-integration-gitlab.md": "docs/integrations/gitlab.md"}
+         "brain-town-integration-gitlab.md": "docs/integrations/gitlab.md",
+         "brain-town-integration-ai.md": "docs/integrations/ai-company.md"}
 for key, path in extra.items():
     assert os.path.isfile(path), "missing " + path
     tasks[key] = open(path, encoding="utf-8").read()
