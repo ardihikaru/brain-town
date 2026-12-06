@@ -48,6 +48,7 @@ animation detail (who a visitor looks like, the route they take, how long they s
   `/events` (SSE), converting the public envelopes into bus events (`fromPublic`); a built-in
   simulator runs only as a static demo when the stream is unreachable or with `?sim=1`
   (in that mode `/api/town` is never requested).
+  Pop-up callouts never cover a building label: they take free space only, at most two at once on phones and four on desktop, and a callout with no room is skipped (its text is still in the live feed).
   The header shows a real-time clock in the configured timezone (`timezone` in `/api/town`, setting of the same name);
   all scene, board and log times use it. The YouTube and platform rooms show a channel lineup: each kanal as an
   influencer with its waiting list grouped by Animora `concept`.

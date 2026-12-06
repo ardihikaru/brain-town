@@ -391,7 +391,7 @@ const CONFIG = {
      video.unfinished      {id:"r:<run>",run,stage,code?,channel,atMs,anim}   from video.render_failed: the run stopped. Calm "did not finish", never a reason.
      video.ready           also carries run?,code?: it clears the building person of the same run, else of the same code.
    AI Company (ai:true; made by fromPublic from source "ai" envelopes, ids "ai-<service>-<request>-s|f"; see docs/integrations/ai-company.md).
-     One person in the AI Plaza is one request in progress. ai-manager, stt-manager and tts-manager share the integration; service is ai|stt|tts.
+     One person in the AI Plaza (centre of town, east of the tower, x 32.6..36, y 19..24) is one request in progress. ai-manager, stt-manager and tts-manager share the integration; service is ai|stt|tts.
      id is the correlation key "<service>:<request>". provider and model are absent when the product is hidden (masked server-side); durationMs is absent when unknown.
      ai.request.started   {id,service,request,operation?,provider?,model?,atMs,ai}                     a person joins that service's lane (two desks per lane, the rest line up)
      ai.request.finished  {id,service,request,status:"ok"|"error"|"rejected",durationMs?,operation?,provider?,model?,atMs,ai}
@@ -620,7 +620,7 @@ const P = (x,y,z=0)=>[(x-y)*TW/2, (x+y)*TH/2 - z*ZH];
 function resize(){ DPR=Math.min(window.devicePixelRatio||1,2); W=cv.clientWidth; H=cv.clientHeight; cv.width=W*DPR; cv.height=H*DPR; }
 window.addEventListener('resize',resize); resize();
 cam.z = Math.max(.42, Math.min(1.1, Math.min(W/1750, H/900)));
-if (W < 760) { cam.z = .5; cam.x = 24; cam.y = 24; }
+if (W < 760) { cam.z = .5; cam.x = 27.5; cam.y = 23.5; }
 
 function toWorld(mx,my){ const c=P(cam.x,cam.y); return [(mx-W/2)/cam.z+c[0], (my-H/2)/cam.z+c[1]]; }
 function toTile(mx,my){ const [wx,wy]=toWorld(mx,my); const a=wx/(TW/2), b=wy/(TH/2); return [(a+b)/2,(b-a)/2]; }
@@ -863,7 +863,7 @@ for(const [x,y] of [[19.5,9.6],[19,7],[29.6,6.5],[22,10.3],[27,10.4]]) tree(x,y,
 const bureauState={n:0};
 const MAG = B({id:'mag',name:'Magazine House',label:true,major:true,district:'North Row',k:'eu',x:5.1,y:7.9,w:4,d:3.3,floors:5,h:4,seed:1,door:[7,12],entry:[7.1,11.4],
   desc:'Prints one magazine issue every morning at 06:00. Newspaper sellers carry it around town all day.',live:()=>`Issue #${st.mag} · ${st.sold} copies sold today`},euHotel);
-const BUR = B({id:'bur',name:'Article Bureau',label:true,major:true,district:'Press Quarter',k:'eu',x:25.6,y:13.5,w:4,d:3.3,floors:4,h:3.6,roof:'gable',accent:'#2f6f8f',wall:'#e9e4d8',seed:2,door:[27,18],entry:[27.6,17],busy:()=>bureauState.n,
+const BUR = B({id:'bur',name:'Article Bureau',label:true,major:true,district:'Press Quarter',k:'eu',x:25.6,y:13.5,w:4,d:3.3,floors:4,h:3.6,roof:'gable',accent:'#2f6f8f',wall:'#e9e4d8',seed:2,door:[27,18],entry:[27.6,17],lx:29.2,ly:13.95,labelZ:3.21,busy:()=>bureauState.n,
   desc:'Writer agents draft articles here. Finished pieces leave by courier to LinkedIn Street or to mfardiansyah.id.',live:()=>`${bureauState.n} drafting · ${st.articles} published`},euHotel);
 const ATE = B({id:'ate',name:'Illustration Atelier',label:true,district:'Press Quarter',k:'eu',x:13.6,y:19.6,w:3.4,d:2.9,h:1.9,door:[15,24],entry:[15.3,22.8],
   desc:'Illustrator agents paint here and carry each finished canvas to my own company at mfardiansyah.id.',live:()=>`${st.illos} illustrations delivered`},euHouse);
@@ -878,11 +878,10 @@ const HALL = B({id:'hall',name:'LinkedIn Hall',label:true,major:true,district:'L
 B({id:'min',name:'Minaret',district:'LinkedIn Street',k:'ar',x:31.5,y:13.6,w:.9,d:.9,h:4.6,desc:'Landmark of the bazaar quarter.'},minaret);
 B({id:'riad',name:'Riad',district:'LinkedIn Street',k:'ar',x:32.9,y:13.5,w:2.6,d:2.4,h:1.4,dome:true,seed:3,desc:'A courtyard house.'},arHouse);
 B({id:'riad2',name:'Dome House',district:'LinkedIn Street',k:'ar',x:25.7,y:20.7,w:3,d:2.4,h:1.4,dome:true,seed:5,desc:'A courtyard house.'},arHouse);
-B({id:'riad3',name:'Merchant House',district:'LinkedIn Street',k:'ar',x:32.6,y:20.9,w:2.4,d:2.2,h:1.3,h2:1,seed:4,desc:'A merchant family lives above the shop.'},arHouse);
-const stalls=[]; [[31.2,16.25,-1],[33.9,16.25,-1],[25.4,19.1,1],[26.8,19.1,1],[28.2,19.1,1],[31.2,19.1,1],[32.6,19.1,1],[34,19.1,1]].forEach(([x,y,side],i)=>{
+const stalls=[]; [[31.2,16.25,-1],[33.4,16.25,-1],[25.3,19.1,1],[26.35,19.1,1],[27.4,19.1,1],[32.3,16.25,-1],[34.5,16.25,-1],[28.45,19.1,1]].forEach(([x,y,side],i)=>{
   const o=B({id:'stall'+i,name:'Posting Stall '+(i+1),district:'LinkedIn Street',k:'ar',x,y,w:.8,d:.7,h:1,i,side,posts:0,door:[Math.floor(x+.4),18],stand:[x+.4,side<0?18.1:18.9],desc:'A courier pins each new article here for the street to read.',live:()=>`${o.posts} posts pinned`},stall); stalls.push(o); });
 gate(24.55,17.85,'x','arch');
-for(const [x,y] of [[30.6,14],[35.4,16.4],[29.4,21],[30.9,22.6],[35.3,20.4],[25.5,23.4],[31.4,20.4]]) tree(x,y,'palm');
+for(const [x,y] of [[30.6,14],[35.75,15.3],[29.4,21],[25.5,23.4],[31.3,23.55],[33.5,23.55]]) tree(x,y,'palm');
 
 /* Animora live mode: VID.live is set when the stream opens and the simulator's video data is cleared (resetVideoSample) */
 const VID={live:false,hydrated:false}, CHAN={youtube:new Set(),facebook:new Set(),instagram:new Set(),tiktok:new Set()};
@@ -1150,6 +1149,14 @@ buildings.push({id:'forest',name:'Haunted Forest',label:true,district:'North Row
 for(let i=0;i<10;i++){ const x=30+lay()*13, y=2.6+lay()*4.2; if(Math.hypot(x-LAG[0],y-LAG[1])>3.5&&!(x>41.6&&x<43.8&&y>2.6&&y<4.7)&&!(x>29.4&&x<33.6&&y<8)) tree(x,y,'palm'); }
 for(let i=0;i<14;i++) tree(31.6+lay()*3.7,42.6+lay()*3.8,'round');
 for(let i=0;i<8;i++) tree(18.6+lay()*9.5,37.12+lay()*.3,'round');
+/* Castle Garden: the old AI site, a formal lawn with crossing paths, four hedge beds, a fountain, two benches and four palms (no label, no building record) */
+patches.push([30.0,1.6,3.2,5.8,'#e4efd6'],[31.35,1.6,.5,5.8,'#efe8d8'],[30.0,4.25,3.2,.5,'#efe8d8']);
+for(const [x,y] of [[30.25,1.85],[32.0,1.85],[30.25,5.15],[32.0,5.15]]) S(x+.475+y+1+.1,()=>{ box(x,y,.95,2.0,0,.14,pal('#b9d4a8'),LIGHT);
+  ['#e58fb0','#dcae45','#c8472f','#fbfcfa','#9a7fc0','#e58fb0'].forEach((c,i)=>{ const q=P(x+.2+(i%2)*.55,y+.3+Math.floor(i/2)*.7+(i%2)*.18,.14); ctx.beginPath(); ctx.arc(q[0],q[1],1.5,0,7); ctx.fillStyle=c; ctx.fill(); ctx.lineWidth=LIGHT*.7; ctx.stroke(); }); });
+S(31.6+4.5,()=>{ isoEllipse(31.6,4.5,0,.5,'#e8e6df'); isoEllipse(31.6,4.5,.12,.38,WATER,LIGHT); seg([31.6,4.5,.12],[31.6,4.5,.55],HEAVY); });
+bench(30.45,3.95); bench(32.25,3.95);
+for(const [x,y] of [[30.15,1.75],[33.05,1.75],[30.15,7.25],[33.05,7.25]]) tree(x,y,'palm');
+
 /* Lagoon Resort: a turquoise lagoon with a sand beach, overwater bungalows, a tiki bar, loungers, a sailing boat and a helipad */
 for(const [x,y] of [[33.7,3.2],[34.1,6.5],[40.5,2.9],[40.9,6.4],[35.6,7.75],[38.9,7.8],[41.6,5.2],[36.4,1.3],[33.5,4.9]]) tree(x,y,'palm');
 function thatch(x,y,w,d,z,h){ const c=pal('#c2a25f'), r=frustum(x,y,w,d,z,h,Math.min(w,d)/2-.02,c,.1); for(let k=1;k<4;k++){ seg([x-.1+k*(w+.2)/4,y+d+.1,z],[x+w/2,y+d/2+.02,z+h],LIGHT*.8); seg([x+w+.1,y-.1+k*(d+.2)/4,z],[x+w/2+.02,y+d/2,z+h],LIGHT*.8); } }
@@ -1174,17 +1181,23 @@ S(42.7+3.65+.3,()=>{ const q=P(42.7,3.65,.2); ctx.lineWidth=LIGHT; ctx.strokeSty
 buildings.push({id:'resort',name:'Lagoon Resort',label:true,major:true,district:'Castle Hill',k:'jv',x:33.9,y:1.2,w:6.6,d:6.6,h:.4,cx:LAG[0],cy:LAG[1],lx:LAG[0],ly:1.9,labelZ:1.1,hitKey:-1,desc:'A turquoise lagoon beside the castle, kept for staycations: overwater bungalows, a tiki bar, loungers under umbrellas, a sailing boat and a helipad. The guests are well-off townspeople taking a few days off without leaving town.',live:()=>`${agents.filter(a=>a.guest).length} guests on the beach`});
 
 /* ============================================================
-   AI COMPANY — the tower and its plaza (see EVENT BUS: AI Company).
+   AI COMPANY — the tower and its plaza, in the centre block of town (x 31..36, y 19..24); see EVENT BUS: AI Company.
    Each person in the plaza is one request in progress, in three lanes: AI, STT, TTS. Events only say started and finished, so every
    request is "in progress": the first two per lane stand at a desk, the rest line up, and past eight a "+n" badge counts them.
    Done requests walk into the tower; the ones that did not finish walk back out. No DOM, no road graph, never lay().
    Not wreckable: it is registered with buildings.push + S() like the castle, so BLD (disasters) never sees it.
    ============================================================ */
-const AIL={ ai:{x:30.9,c:'#1a8fa6',sign:'AI', ink:'#fff',carry:'chip'},
-            stt:{x:31.6,c:'#d08a2e',sign:'STT',ink:INK, carry:'wave'},
-            tts:{x:32.3,c:'#b0568a',sign:'TTS',ink:'#fff',carry:'note'} };
-const AIK=['ai','stt','tts'], AIFIN={ai:31.16,stt:31.71,tts:32.26};   // fin centres on the tower's +y face
-const AI_TAGZ={ai:1.55,stt:2.4,tts:1.55}, AI_DX=.15, AI_WIN_Y=4.78, AI_LINE_Y0=5.0, AI_LINE_DY=.2, AI_LINE_TAIL=AI_LINE_Y0+5*AI_LINE_DY, AI_BADGE_Y={ai:AI_LINE_TAIL+.7,stt:AI_LINE_TAIL+1.15,tts:AI_LINE_TAIL+.7}, AI_SPAWN_Y=7.25, AI_GAP_DX=.33, AI_PORTAL_Y=4.34, AI_SPEED=1.5;
+/* Everything AI is placed from one origin, AIO: the glass portal's +x face (x) and the middle lane's centre line (y). The lanes run along y, the queue runs
+   along +x toward the road at x=36; a = the distance in tiles in front of the portal. */
+const AIO={x:32.6,y:21.05}, AX=a=>AIO.x+a;
+const AX0=v=>v+(AIO.x-32.6), AY0=v=>v+(AIO.y-21.05);
+const AIL={ ai:{y:AIO.y-.7,c:'#1a8fa6',sign:'AI', ink:'#fff',carry:'chip'},
+            stt:{y:AIO.y,   c:'#d08a2e',sign:'STT',ink:INK, carry:'wave'},
+            tts:{y:AIO.y+.7,c:'#b0568a',sign:'TTS',ink:'#fff',carry:'note'} };
+const AIK=['ai','stt','tts'], AIFIN={ai:AIO.y-.5,stt:AIO.y,tts:AIO.y+.5};   // fin centres on the shaft's +x face (x 32.55)
+const AIA={portal:.30,desk0:.38,desk1:.52,win:.70,line0:.90,dy:.17,badge:{ai:2.13,stt:2.58,tts:2.13},spawn:2.30,stack:.08,stackMax:3,fade:1.95,tag:.48};
+const AI_TAGZ={ai:1.55,stt:2.4,tts:1.55}, AI_DX=.15, AI_GAP=.33, AI_SPEED=1.5;
+const aiWin=(l,w)=>[AX(AIA.win),AIL[l].y+(w?AI_DX:-AI_DX)], aiSlot=(l,i)=>[AX(AIA.line0+i*AIA.dy),AIL[l].y], aiSpawn=(l,k)=>[AX(AIA.spawn)+Math.min(AIA.stackMax,k)*AIA.stack,AIL[l].y];
 /* ---- label placement: ONE system, two kinds of obstacle ----
    Hard obstacles (LABEL_HARD, P-space, built once): a label moves away and must never intersect one (own building excepted).
    Soft obstacles (labelSoftHit): the label keeps its place and fades to LABEL_YIELD_A. Rects are [x,y,w,h]; minZ is the zoom from which the thing is drawn. */
@@ -1193,17 +1206,19 @@ function buildLabelObstacles(){
   LABEL_HARD.length=0; ctx.save(); ctx.font='600 8px "IBM Plex Mono"'; const tagW=ctx.measureText('00.0 min').width+6, badgeW=ctx.measureText('99+').width+9; ctx.restore();
   const box=pts=>{ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(const q of pts){ x0=Math.min(x0,q[0]); x1=Math.max(x1,q[0]); y0=Math.min(y0,q[1]); y1=Math.max(y1,q[1]); } return [x0,y0,x1-x0,y1-y0]; };
   const add=(id,minZ,r)=>LABEL_HARD.push({id,owner:'ai',minZ,r});
-  for(const l of AIK){ const x=AIL[l].x, pts=[];
-    for(const dx of [-.3,.3]) for(const dy of [4.42,4.58]) for(const z of [0,.4]) pts.push(P(x+dx,dy,z));     // the desk
-    for(const dx of [-.2,.2]) for(const dy of [4.48,4.52]) for(const z of [.62,.84]) pts.push(P(x+dx,dy,z));  // its sign
-    for(const sd of [-1,1]){ const q=P(x+sd*AI_DX,4.75,.78); pts.push([q[0]-4,q[1]-4],[q[0]+4,q[1]+4]); }       // thinking dots
+  for(const l of AIK){ const y=AIL[l].y, pts=[];
+    for(const da of [AIA.desk0,AIA.desk1]) for(const db of [-.3,.3]) for(const z of [0,.4]) pts.push(P(AX(da),y+db,z));     // the desk
+    for(const da of [.44,.48]) for(const db of [-.2,.2]) for(const z of [.62,.84]) pts.push(P(AX(da),y+db,z));  // its sign
+    for(const sd of [-1,1]){ const q=P(AX(.66),y+sd*AI_DX,.78); pts.push([q[0]-4,q[1]-4],[q[0]+4,q[1]+4]); }       // thinking dots
     add('ai-desk-'+l,0,box(pts)); }
-  for(const l of AIK){ const x=AIL[l].x, spots=[[x-AI_DX,AI_WIN_Y],[x+AI_DX,AI_WIN_Y]]; for(let i=0;i<6;i++) spots.push([x,AI_LINE_Y0+i*AI_LINE_DY]);
+  for(const l of AIK){ const spots=[aiWin(l,0),aiWin(l,1)]; for(let i=0;i<6;i++) spots.push(aiSlot(l,i));
     spots.forEach((p,i)=>{ const q=P(p[0],p[1],0); add(`ai-slot-${l}-${i}`,0,[q[0]-5,q[1]-15,10,17]); }); }   // reserved whether occupied or not
-  for(const l of AIK){ const q=P(AIL[l].x,AI_BADGE_Y[l],.15); add('ai-badge-'+l,.8,[q[0]-badgeW/2,q[1]-5.5,badgeW,11]); }
-  for(const l of AIK){ const q=P(AIL[l].x,4.5,AI_TAGZ[l]); add('ai-tag-'+l,.85,[q[0]-tagW/2,q[1]-5.5,tagW,11]); }
+  for(const l of AIK){ const q=P(AX(AIA.badge[l]),AIL[l].y,.15); add('ai-badge-'+l,.8,[q[0]-badgeW/2,q[1]-5.5,badgeW,11]); }
+  for(const l of AIK){ const q=P(AX(AIA.tag),AIL[l].y,AI_TAGZ[l]); add('ai-tag-'+l,.85,[q[0]-tagW/2,q[1]-5.5,tagW,11]); }
+  const cube=(x0,x1,y0,y1,z0,z1)=>{ const pts=[]; for(const x of [x0,x1]) for(const y of [y0,y1]) for(const z of [z0,z1]) pts.push(P(x,y,z)); return box(pts); }, Cx=AX0(32.15), Cy=AY0(21.05);
+  add('ai-spire',0,cube(Cx-.3,Cx+.3,Cy-.3,Cy+.3,7.1,9.5)); add('ai-crown',0,cube(Cx-.62,Cx+.62,Cy-.62,Cy+.62,5.92,7.4)); add('ai-shaft',0,cube(AX0(31.5),AX0(32.6),AY0(20.25),AY0(21.85),1.48,5.92));
   { let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(const o of LABEL_HARD){ const r=o.r; x0=Math.min(x0,r[0]); y0=Math.min(y0,r[1]); x1=Math.max(x1,r[0]+r[2]); y1=Math.max(y1,r[1]+r[3]); } LABEL_HARD_U=[x0,y0,x1-x0,y1-y0]; }
-  const c=[P(30.55,4.42,.9),P(32.65,4.42,.9),P(30.55,7.6,0),P(32.65,7.6,0)]; LABEL_PLAZA_SOFT=[Math.min(...c.map(q=>q[0])),Math.min(...c.map(q=>q[1])),Math.max(...c.map(q=>q[0])),Math.max(...c.map(q=>q[1]))]; }
+  const c=[]; for(const x of [AX(.25),AX(2.7)]) for(const y of [AIO.y-1.1,AIO.y+1.1]) for(const z of [0,.9]) c.push(P(x,y,z)); LABEL_PLAZA_SOFT=[Math.min(...c.map(q=>q[0])),Math.min(...c.map(q=>q[1])),Math.max(...c.map(q=>q[0])),Math.max(...c.map(q=>q[1]))]; }
 buildLabelObstacles(); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(buildLabelObstacles);   // measured text widths: once now, once when the webfont is in
 const AI_STALE=30*60e3, AI_STALE_STREAM=120*60e3, AI_SVC={ai:'AI',stt:'STT',tts:'TTS'};
 const AIDONE=new Set();   // 'service:request' that finished; a late or replayed start for them is ignored (cap 2000)
@@ -1211,56 +1226,83 @@ const AIQ={live:false,hydrated:false,any:false,hourPlus:false,hl:false,seq:0,t:0
   lanes:{ai:{reqs:[]},stt:{reqs:[]},tts:{reqs:[]}}, inflight:new Map(), fin:[], out:[], sparks:[], tags:[], blink:{ai:-9,stt:-9,tts:-9}, dirty:new Set()};
 const laneBusy=l=>AIQ.lanes[l].reqs.length>0;
 const aiTotal=()=>AIK.reduce((n,l)=>n+AIQ.lanes[l].reqs.length,0);
-patches.push([30.35,4.3,2.6,3.0,'#e6eef0']);   // plaza paving
-GLOW.push([31.6,2.75,9.15,40,'rgba(120,230,245,.9)'],[31.6,4.3,.8,34,'rgba(150,235,245,.7)']);
-for(const l of AIK) GLOW.push([AIL[l].x,4.5,.5,18,'rgba(255,214,107,.8)',()=>laneBusy(l)]);
-buildings.push({id:'ai',name:'AI Company',label:true,major:true,district:'AI Plaza',k:'ai',x:29.9,y:1.2,w:3.4,d:6.0,h:9.2,cx:31.6,cy:4.2,lx:31.6,ly:2.75,labelZ:9.4,
+patches.push([AX(.15),AIO.y-1.3,2.85,2.6,'#e6eef0']);   // plaza paving: x 32.75..35.6, y 19.75..22.35
+GLOW.push([AX0(32.15),AY0(21.05),9.2,34,'rgba(120,230,245,.9)'],[AX0(32.45),AY0(21.05),6.3,20,'rgba(150,235,245,.55)'],[AX0(32.55),AY0(21.05),3.0,30,'rgba(120,230,245,.35)'],[AX(.15),AIO.y,.6,30,'rgba(150,235,245,.7)'],[AIO.x-.15,AIO.y+2.17,.05,26,'rgba(150,235,245,.45)'],[AX(2.45),AIO.y+1.95,.05,22,'rgba(120,230,245,.6)']);
+for(const l of AIK) GLOW.push([AX(.45),AIL[l].y,.5,18,'rgba(255,214,107,.8)',()=>laneBusy(l)]);
+buildings.push({id:'ai',name:'AI Company',label:true,major:true,district:'AI Plaza',k:'ai',x:31.3,y:19.35,w:4.3,d:3.5,h:9.2,cx:33.45,cy:21.1,lx:32.15,ly:21.05,labelZ:9.45,
+  hitBoxes:[[31.3,19.35,1.55,3.5,0,1.48],[31.5,20.25,1.1,1.6,1.48,4.56],[31.65,20.4,.85,1.3,4.56,5.92],[31.8,20.5,.7,1.1,5.92,9.3],[32.85,19.8,2.55,2.55,0,.35]],   // [x,y,w,d,z0,z1]: the plinth and hall, the shaft, the crown and the plaza floor (the bounding box would swallow the street and the stalls)
   dyn:()=>'AI Company', lanes:()=>AIK.map(l=>({t:AI_SVC[l],n:AIQ.lanes[l].reqs.length,c:AIL[l].c})),
-  desc:'The tallest building in town. Each person in the plaza is one request to my AI services, in three lanes: AI (chat and vision), STT (speech to text) and TTS (text to speech). Two desks per lane serve requests and the rest line up. Done requests walk into the tower; the ones that did not finish walk back out. Only the kind of request and how long it took reach the town, never its content.',
+  desc:'The tallest building in town, at its heart. Each person in the plaza is one request to my AI services, in three lanes: AI (chat and vision), STT (speech to text) and TTS (text to speech). Two desks per lane serve requests and the rest line up. Done requests walk into the tower; the ones that did not finish walk back out. Only the kind of request and how long it took reach the town, never its content.',
   live:()=>{ if(!AIQ.any) return 'No AI requests yet'; const c=AIQ.lanes, h=aiHour(), bad=h.error+h.rejected;
     return `AI ${c.ai.reqs.length} · STT ${c.stt.reqs.length} · TTS ${c.tts.reqs.length} in progress · ${h.ok}${AIQ.hourPlus?'+':''} done in the last hour`+(bad?` · ${bad} not completed`:''); }});
 const AI_B=buildings.find(b=>b.id==='ai');
-S(34.35,()=>drawAiTower());
-S(36.2,()=>drawAiPlaza());
+/* convex hull (monotone chain) of projected points and a point-in-convex-polygon test: a projected box is a hexagon, not its bounding rectangle */
+function hullOf(p){ p=p.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]); const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]), lo=[], up=[];
+  for(const q of p){ while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],q)<=0) lo.pop(); lo.push(q); }
+  for(let i=p.length-1;i>=0;i--){ const q=p[i]; while(up.length>1&&cr(up[up.length-2],up[up.length-1],q)<=0) up.pop(); up.push(q); }
+  return lo.slice(0,-1).concat(up.slice(0,-1)); }
+const inHull=(h,x,y)=>{ for(let i=0;i<h.length;i++){ const a=h[i], b=h[(i+1)%h.length]; if((b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0])<0) return false; } return true; };
+const boxHull=([bx,by,bw,bd,z0,z1])=>{ const c=[]; for(const dx of [0,bw]) for(const dy of [0,bd]) for(const z of [z0,z1]) c.push(P(bx+dx,by+dy,z)); return hullOf(c); };
+/* the tower's occluders (its four body hitBoxes and the four obelisks) as convex hulls of their projected corners: string lights behind them are not drawn */
+const AI_OCC=[...AI_B.hitBoxes.slice(0,4),[31.33,19.38,.35,.35,0,3.25],[32.45,19.38,.35,.35,0,3.25],[31.33,22.47,.35,.35,0,3.25],[32.45,22.47,.35,.35,0,3.25]].map(boxHull);
+const aiOccluded=m=>AI_OCC.some(h=>inHull(h,m[0],m[1]));
+S(AIO.x+AIO.y+2.1,()=>drawAiTower());
+S(AIO.x+AIO.y+3.3,()=>drawAiPlaza());
 
+/* the tower stands on the block's west strip (x 31.3..32.85, front face +x); X/Y keep the spec's numbers and move with AIO */
 function drawAiTower(){
-  const nt=night>.35, cy=pal('#1a8fa6'), glass=nt?'#8ff0ff':'#bfe6ea', winF=nt?LIT:'#dff0f2', ca=calm(), ang0=ca?.6:T*Math.PI*2/9;
-  // plinth and the two rear obelisks
-  box(29.9,1.2,3.4,3.1,0,.22,pal('#e8e6df'));
-  const pylon=y=>{ for(const x of [30.0,32.85]){ box(x,y,.45,.45,.22,3.1,pal('#dfe7ea')); frustum(x,y,.45,.45,3.32,.55,9,cy,.03); } };
-  pylon(1.3);
-  // tier 1: the great hall, arched windows on the +x face, the glass portal on the +y face
-  box(30.5,1.5,2.2,2.5,.22,1.7,pal('#eef3f4'));
-  for(let r=0;r<2;r++){ const z0=.45+r*.62, z1=z0+.4; for(let i=0;i<3;i++){ const y0=1.5+(i+.28)/3*2.5, y1=1.5+(i+.72)/3*2.5; poly([[32.7,y0,z0],[32.7,y1,z0],[32.7,y1,z1],[32.7,(y0+y1)/2,z1+.12],[32.7,y0,z1]],winF,LIGHT); } }
-  { const pk=x=>1.2+.42*Math.max(0,1-Math.abs(x-31.6)/.65);
-    poly([[30.95,4.0,.22],[32.25,4.0,.22],[32.25,4.0,1.2],[31.6,4.0,1.62],[30.95,4.0,1.2]],glass,LIGHT);
-    for(let k=1;k<=3;k++){ const x=30.95+k*.32; seg([x,4.0,.22],[x,4.0,pk(x)],LIGHT); } }
-  box(30.42,1.42,2.36,2.66,1.92,.12,cy);
-  // tier 2: the shaft; three lane fins on the front, three static glass fins on the side
-  box(30.8,1.8,1.6,1.9,2.04,2.6,pal('#eef3f4'));
-  AIK.forEach((l,i)=>{ const u=[.25,.8,1.35][i], busy=laneBusy(l); let col, al=1;
+  const nt=night>.35, cy=pal('#1a8fa6'), gold=pal('#dcae45'), aqua=pal('#d3ecf0'), glass=nt?'#8ff0ff':'#bfe6ea', winF=nt?LIT:'#dff0f2', ca=calm(), ang0=ca?.6:T*Math.PI*2/9, X=AX0, Y=AY0;
+  const Cx=X(32.15), Cy=Y(21.05), fx=X(32.6);   // crown centre; the hall's +x face
+  box(X(31.15),Y(19.2),1.7,3.8,0,.08,pal('#d9d6cc'));   // podium step
+  box(X(31.3),Y(19.35),1.55,3.5,0,.2,pal('#e8e6df'));   // plinth
+  const obelisk=(x,y)=>{ box(X(x),Y(y),.35,.35,.2,2.6,pal('#dfe7ea')); frustum(X(x),Y(y),.35,.35,2.8,.45,9,gold,.03); };
+  obelisk(31.33,19.38); obelisk(32.45,19.38);
+  // the great hall: arched windows on the +y face, glass light strips and the portal on the +x face
+  box(X(31.5),Y(19.75),1.1,2.6,.2,1.2,pal('#eef3f4'));
+  for(let r=0;r<2;r++){ const z0=[.42,.9][r], z1=z0+.32; for(let i=0;i<2;i++){ const u0=X(31.5)+1.1*(i+.28)/2, u1=X(31.5)+1.1*(i+.72)/2, yf=Y(22.35); poly([[u0,yf,z0],[u1,yf,z0],[u1,yf,z1],[(u0+u1)/2,yf,z1+.12],[u0,yf,z1]],winF,LIGHT); } }
+  for(const v of [.08,2.38]) quadR(fx,Y(19.75),v,v+.14,.4,1.25,glass);
+  { const y0=AIO.y-1, y1=AIO.y+1, pk=y=>.95+.3*Math.max(0,1-Math.abs(y-AIO.y));
+    poly([[fx,y0,.2],[fx,y1,.2],[fx,y1,.95],[fx,AIO.y,1.25],[fx,y0,.95]],glass,LIGHT);
+    for(const d of [-.5,0,.5]) seg([fx,AIO.y+d,.2],[fx,AIO.y+d,pk(AIO.y+d)],LIGHT); }
+  box(fx,Y(20.0),.25,2.1,.98,.05,cy);        // portal canopy: ends at x 32.85, never over a desk (desks start at 32.98)
+  box(X(31.45),Y(19.7),1.2,2.7,1.4,.08,cy);  // hall cornice
+  // the shaft (top 4.48): lane fins on +x (they glow while their lane is busy), three static glass fins on +y
+  box(X(31.55),Y(20.3),1.0,1.5,1.48,3.0,aqua);
+  AIK.forEach((l,i)=>{ const v=[[-.62,-.38],[-.12,.12],[.38,.62]][i], busy=laneBusy(l); let col, al=1;
     if(busy) col=nt?mix('#8ff0ff',AIL[l].c,.45):mix('#cfe9ee',AIL[l].c,.55); else { col=nt?'#8ff0ff':'#cfe9ee'; al=ca?.35:.25+.2*(.5+.5*Math.sin(T*Math.PI*2/6)); }
-    ctx.globalAlpha=al; quadL(30.8,3.7,u,u+.22,2.2,4.5,col); ctx.globalAlpha=1; });
-  for(const v of [.25,.8,1.35]) quadR(32.4,1.8,v,v+.22,2.2,4.5,glass);
-  box(30.74,1.74,1.72,2.02,4.64,.1,cy);
-  // tier 3 with one tall slit, the crown drum
-  box(31.05,2.05,1.1,1.4,4.74,1.5,pal('#eef3f4')); quadL(31.05,3.45,.4,.7,4.95,6.05,glass);
-  // the orbit ring: back half and back nodes behind the drum and spire, front half and front nodes after
-  const ring=(back)=>{ const s=P(31.6,2.75,6.55), k=.82*Math.SQRT2; ctx.save(); ctx.strokeStyle='rgba(26,143,166,.55)'; ctx.setLineDash([2,3]); ctx.lineWidth=LIGHT; ctx.beginPath(); ctx.ellipse(s[0],s[1],k*TW/2,k*TH/2,0,back?Math.PI:0,back?Math.PI*2:Math.PI); ctx.stroke(); ctx.restore(); };
-  const nodes=(back)=>{ for(let k=0;k<3;k++){ const a=ang0+k*Math.PI*2/3, bk=Math.cos(a)+Math.sin(a)<0; if(bk!==back) continue; const q=P(31.6+.82*Math.cos(a),2.75+.82*Math.sin(a),6.55); ctx.beginPath(); ctx.arc(q[0],q[1],1.6,0,7); ctx.fillStyle='#7fe9f5'; ctx.fill(); ctx.lineWidth=LIGHT; ctx.stroke(); } };
+    ctx.globalAlpha=al; quadR(X(32.55),AIO.y,v[0],v[1],1.6,4.3,col); ctx.globalAlpha=1; });
+  for(const u of [.15,.42,.69]) quadL(X(31.55),Y(21.8),u,u+.16,1.6,4.3,glass);
+  box(X(31.5),Y(20.25),1.1,1.6,4.48,.08,cy);  // shaft cornice
+  // the setback tier (4.56..5.86) and its cornice
+  box(X(31.7),Y(20.45),.75,1.2,4.56,1.3,aqua);
+  for(const v of [.2,.75]) quadR(X(32.45),Y(20.45),v,v+.45,4.7,5.7,glass);
+  for(const u of [.15,.46]) quadL(X(31.7),Y(21.65),u,u+.14,4.7,5.7,glass);
+  box(X(31.65),Y(20.4),.85,1.3,5.86,.06,cy);
+  // the crown tier (5.92..6.72), the orbit ring (back half and nodes behind the drum and spire, front after), drum, gold collar, cone, mast, beacon
+  box(X(31.85),Y(20.55),.6,1.0,5.92,.8,pal('#eef3f4')); quadR(X(32.45),Y(20.55),.35,.65,6.05,6.6,glass);
+  const ring=(back)=>{ const s=P(Cx,Cy,7.02), k=.62*Math.SQRT2; ctx.save(); ctx.strokeStyle='rgba(26,143,166,.55)'; ctx.setLineDash([2,3]); ctx.lineWidth=LIGHT; ctx.beginPath(); ctx.ellipse(s[0],s[1],k*TW/2,k*TH/2,0,back?Math.PI:0,back?Math.PI*2:Math.PI); ctx.stroke(); ctx.restore(); };
+  const nodes=(back)=>{ for(let k=0;k<3;k++){ const a=ang0+k*Math.PI*2/3, bk=Math.cos(a)+Math.sin(a)<0; if(bk!==back) continue; const q=P(Cx+.62*Math.cos(a),Cy+.62*Math.sin(a),7.02); ctx.beginPath(); ctx.arc(q[0],q[1],1.6,0,7); ctx.fillStyle='#7fe9f5'; ctx.fill(); ctx.lineWidth=LIGHT; ctx.stroke(); } };
   ring(true); nodes(true);
-  cylinder(31.6,2.75,6.24,.55,.52,pal('#dfe7ea'),.46);
-  cone(31.6,2.75,6.79,1.75,.46,cy);
+  cylinder(Cx,Cy,6.72,.45,.36,pal('#dfe7ea'),.36);
+  cylinder(Cx,Cy,7.17,.05,.38,gold,.38);
+  cone(Cx,Cy,7.22,1.5,.36,pal('#0f6f82'));
   ring(false); nodes(false);
-  // mast and beacon
-  seg([31.6,2.75,8.54],[31.6,2.75,9.1],HEAVY);
-  { const q=P(31.6,2.75,9.15), ph=ca?.5:.5+.5*Math.sin(T*Math.PI*2/2.4), r=(ca?3:2.8+.8*ph)+(AIQ.pulse>0?2:0);
+  seg([Cx,Cy,8.72],[Cx,Cy,9.12],HEAVY);
+  { const q=P(Cx,Cy,9.2), ph=ca?.5:.5+.5*Math.sin(T*Math.PI*2/2.4), r=(ca?3:2.8+.8*ph)+(AIQ.pulse>0?2:0);
     ctx.beginPath(); ctx.arc(q[0],q[1],r+3.5,0,7); ctx.fillStyle=`rgba(127,233,245,${.12+.2*(.55+.45*ph)})`; ctx.fill();
     ctx.beginPath(); ctx.arc(q[0],q[1],r,0,7); ctx.fillStyle='#7fe9f5'; ctx.fill(); ctx.lineWidth=LIGHT; ctx.stroke(); }
-  pylon(3.75);
+  obelisk(31.33,22.47); obelisk(32.45,22.47);   // the front pair, drawn last so the hall's windows sit behind them
 }
-
-const AI_FONT=()=>8*Math.max(1,.8/cam.z);
+/* flat things on the plaza ground: the inlaid border, the reflecting pool and the inlaid ring (drawn early, never over anything) */
+S(2,()=>{ const nt=night>.35, ca=calm(), X=AX0, Y=AY0, rect=(x0,y0,x1,y1,f,lw,st)=>{ if(st) ctx.strokeStyle=st; poly([[x0,y0],[x1,y0],[x1,y1],[x0,y1]],f,lw); ctx.strokeStyle=INK; };
+  rect(AX(.23),AIO.y-1.22,AX(2.95)-.08,AIO.y+1.22,null,LIGHT,'#9fd3dc');
+  rect(X(31.7),Y(23.0),X(33.2),Y(23.45),'#e8e6df',LIGHT);
+  rect(X(31.75),Y(23.05),X(33.15),Y(23.4),nt?'#9fe3ee':WATER,0);
+  for(let i=0;i<3;i++){ const q=P(X(32.15)+i*.3,Y(23.22),0); ctx.beginPath(); ctx.arc(q[0],q[1],1.6,0,7); ctx.fillStyle=AIL[AIK[i]].c; ctx.fill(); }
+  const rx=AX(2.45), ry=AIO.y+1.95; isoEllipse(rx,ry,0,.42,nt?'#bff3f8':'#e6eef0',LIGHT); ctx.save(); ctx.strokeStyle='#1a8fa6'; isoEllipse(rx,ry,0,.3,null,LIGHT); ctx.restore();
+  for(let i=0;i<3;i++){ const a=i*Math.PI*2/3-Math.PI/2, q=P(rx+.3*Math.cos(a),ry+.3*Math.sin(a),0); ctx.beginPath(); ctx.arc(q[0],q[1],1.6,0,7); ctx.fillStyle=AIL[AIK[i]].c; ctx.fill(); } });
+lampPost(AX(2.95),AIO.y-1.5);
+const AI_FONT=()=>Math.min(8*Math.max(1,.8/cam.z),11/cam.z);   // at most 8 world px and, zoomed in, at most 11 screen px; the keep-clear rect is the 8 px one so it always covers the drawn tag
 function aiFigDraw(f){ const L=AIL[f.lane], s=P(f.x,f.y,0), bob=f.moving?Math.abs(Math.sin(f.ph))*1.6:0, X=s[0], Y=s[1]-bob;
   ctx.globalAlpha=Math.max(0,Math.min(1,f.a)); ctx.fillStyle='rgba(31,43,58,.13)'; ctx.beginPath(); ctx.ellipse(s[0],s[1],4,1.8,0,0,7); ctx.fill();
   ctx.lineWidth=LIGHT; ctx.beginPath(); ctx.moveTo(X-2.8,Y-.5); ctx.lineTo(X+2.8,Y-.5); ctx.lineTo(X+1.9,Y-8); ctx.lineTo(X-1.9,Y-8); ctx.closePath(); ctx.fillStyle=f.col; ctx.fill(); ctx.stroke();
@@ -1271,21 +1313,21 @@ function aiFigDraw(f){ const L=AIL[f.lane], s=P(f.x,f.y,0), bob=f.moving?Math.ab
     else { ctx.beginPath(); ctx.arc(tx+1.2,ty+3.4,1.2,0,7); ctx.fillStyle=L.c; ctx.fill(); ctx.beginPath(); ctx.moveTo(tx+2.4,ty+3.4); ctx.lineTo(tx+2.4,ty-.6); ctx.lineWidth=1; ctx.strokeStyle=L.c; ctx.stroke(); ctx.strokeStyle=INK; } }
   ctx.globalAlpha=1; }
 function drawAiPlaza(){ const ca=calm(), nt=night>.35;
-  ctx.save(); ctx.setLineDash([3,3]); for(const x of [31.25,31.95]) seg([x,4.7,0],[x,6.8,0],LIGHT,'#b9c9cc'); ctx.restore();
-  for(const l of AIK){ const L=AIL[l], x=L.x, busy=laneBusy(l), bl=AIQ.t-AIQ.blink[l], off=!ca&&bl>=0&&bl<.6&&Math.floor(bl/.15)%2===0;
-    box(x-.3,4.42,.6,.16,0,.4,pal('#f4f6f6')); poly([[x-.26,4.46,.4],[x+.26,4.46,.4],[x+.26,4.54,.4],[x-.26,4.54,.4]],L.c,0);
-    box(x-.2,4.48,.4,.04,.62,.22,pal(L.c)); { const q=P(x,4.52,.73); ctx.font='700 6.5px "IBM Plex Mono"'; ctx.textAlign='center'; ctx.fillStyle=L.ink; ctx.fillText(L.sign,q[0],q[1]+2.3); }
-    { const q=P(x,4.5,.48); ctx.beginPath(); ctx.arc(q[0],q[1],1.8,0,7); ctx.fillStyle=off?'#8d959c':(busy?L.c:'#d9dcd8'); ctx.fill(); ctx.lineWidth=LIGHT; ctx.stroke(); } }
+  ctx.save(); ctx.setLineDash([3,3]); for(const y of [AIO.y-.35,AIO.y+.35]) seg([AX(.62),y,0],[AX(2.0),y,0],LIGHT,'#b9c9cc'); ctx.restore();
+  for(const l of AIK){ const L=AIL[l], y=L.y, busy=laneBusy(l), bl=AIQ.t-AIQ.blink[l], off=!ca&&bl>=0&&bl<.6&&Math.floor(bl/.15)%2===0;
+    box(AX(AIA.desk0),y-.3,.14,.6,0,.4,pal('#f4f6f6')); poly([[AX(.40),y-.26,.4],[AX(.50),y-.26,.4],[AX(.50),y+.26,.4],[AX(.40),y+.26,.4]],L.c,0);
+    box(AX(.44),y-.2,.04,.4,.62,.22,pal(L.c)); { const q=P(AX(.48),y,.73); ctx.font='700 6.5px "IBM Plex Mono"'; ctx.textAlign='center'; ctx.fillStyle=L.ink; ctx.fillText(L.sign,q[0],q[1]+2.3); }
+    { const q=P(AX(.45),y,.48); ctx.beginPath(); ctx.arc(q[0],q[1],1.8,0,7); ctx.fillStyle=off?'#8d959c':(busy?L.c:'#d9dcd8'); ctx.fill(); ctx.lineWidth=LIGHT; ctx.stroke(); } }
   const figs=[]; for(const l of AIK) for(const r of AIQ.lanes[l].reqs){ if(r.fig) figs.push(r.fig); } for(const o of AIQ.out) figs.push(o);
   figs.sort((a,b)=>a.x+a.y-b.x-b.y); for(const f of figs) aiFigDraw(f);
   // thinking dots above the people at a desk
-  for(const l of AIK){ const reqs=AIQ.lanes[l].reqs; for(let i=0;i<Math.min(2,reqs.length);i++){ const f=reqs[i].fig; if(!f||f.win<0||f.moving||f.a<.9) continue; const q=P(f.x,4.75,.78), lit=ca?-1:Math.floor(AIQ.t/.4)%3;
+  for(const l of AIK){ const reqs=AIQ.lanes[l].reqs; for(let i=0;i<Math.min(2,reqs.length);i++){ const f=reqs[i].fig; if(!f||f.win<0||f.moving||f.a<.9) continue; const q=P(AX(.66),f.y,.78), lit=ca?-1:Math.floor(AIQ.t/.4)%3;
       for(let d=0;d<3;d++){ ctx.globalAlpha=ca?.6:(d===lit?1:.3); ctx.beginPath(); ctx.arc(q[0]+(d-1)*3,q[1],1,0,7); ctx.fillStyle=AIL[l].c; ctx.fill(); } ctx.globalAlpha=1; } }
   // sparks climbing the lane fins
-  for(const sp of AIQ.sparks){ const u=Math.min(1,sp.t/.9), e=u<.5?2*u*u:1-2*(1-u)*(1-u), q=P(AIFIN[sp.lane],3.72,2.2+(4.5-2.2)*e); ctx.beginPath(); ctx.arc(q[0],q[1],2,0,7); ctx.fillStyle='#7fe9f5'; ctx.fill(); ctx.lineWidth=LIGHT; ctx.stroke(); }
+  for(const sp of AIQ.sparks){ const u=Math.min(1,sp.t/.9), e=u<.5?2*u*u:1-2*(1-u)*(1-u), q=P(AIO.x-.05,AIFIN[sp.lane],1.6+1.5*e); ctx.beginPath(); ctx.arc(q[0],q[1],2,0,7); ctx.fillStyle='#7fe9f5'; ctx.fill(); ctx.lineWidth=LIGHT; ctx.stroke(); }
   // duration tags and the "+n" badges
   const fs=AI_FONT(); ctx.font=`600 ${fs}px "IBM Plex Mono"`; ctx.textAlign='center';
-  for(const tg of AIQ.tags){ if(cam.z<.85) break; const age=AIQ.t-tg.t0, q=P(tg.x,4.5,AI_TAGZ[tg.key]), w=ctx.measureText(tg.text).width+6, h=fs+3; ctx.globalAlpha=ca?1:Math.max(0,Math.min(1,(1.6-age)/.4));
+  for(const tg of AIQ.tags){ if(cam.z<.85) break; const age=AIQ.t-tg.t0, q=P(AX(AIA.tag),AIL[tg.key].y,AI_TAGZ[tg.key]), w=ctx.measureText(tg.text).width+6, h=fs+3; ctx.globalAlpha=ca?1:Math.max(0,Math.min(1,(1.6-age)/.4));
     ctx.fillStyle='#fff'; ctx.fillRect(q[0]-w/2,q[1]-h/2,w,h); ctx.lineWidth=1; ctx.strokeRect(q[0]-w/2,q[1]-h/2,w,h); ctx.fillStyle=INK; ctx.fillText(tg.text,q[0],q[1]+fs*.34); ctx.globalAlpha=1; }
 }
 /* "+n" badges are drawn after every scene object (called from render): buildings in front of the plaza (Facebook, TikTok) sort after the plaza and would otherwise hide them */
@@ -1298,7 +1340,7 @@ function drawAiBadges(){
 /* badge box in the same pre-camera space as P(); null when the lane has no overflow. Text width is measured at the fixed 8 px badge font. */
 function aiBadgeBox(l){ const ov=AIQ.lanes[l].reqs.length-8; if(ov<=0) return null;
   const txt=ov>=100?'99+':'+'+ov; ctx.save(); ctx.font='600 8px "IBM Plex Mono"'; const tw=ctx.measureText(txt).width; ctx.restore();
-  const w=tw+9, h=11, q=P(AIL[l].x,AI_BADGE_Y[l],.15); return {txt,w,h,x:q[0]-w/2,y:q[1]-h/2}; }
+  const w=tw+9, h=11, q=P(AX(AIA.badge[l]),AIL[l].y,.15); return {txt,w,h,x:q[0]-w/2,y:q[1]-h/2}; }
 
 /* ---- the queue ---- */
 function aiCapOut(){ while(AIQ.out.length>12) AIQ.out.shift(); }
@@ -1306,10 +1348,14 @@ function aiFade(f,secs){ if(calm()) return; AIQ.out.push({kind:'fade',lane:f.lan
 function aiRemove(rec){ AIQ.dirty.add(rec.service); const r=AIQ.lanes[rec.service].reqs, i=r.indexOf(rec); if(i>=0) r.splice(i,1); if(AIQ.inflight.get(rec.key)===rec) AIQ.inflight.delete(rec.key); }
 function aiDoneKey(k){ AIDONE.add(k); if(AIDONE.size>2000) AIDONE.delete(AIDONE.values().next().value); }
 function aiReset(){ for(const l of AIK){ AIQ.lanes[l].reqs.length=0; AIQ.dirty.add(l); } AIQ.inflight.clear(); AIDONE.clear(); AIQ.fin.length=0; AIQ.out.length=0; AIQ.sparks.length=0; AIQ.tags.length=0; AIQ.last=null; AIQ.any=false; AIQ.hourPlus=false; AIQ.hc=null; AIQ.live=true; AIQ.hydrated=false; }
+// One expiry rule for live events and hydration: a request lives AI_STALE (AI_STALE_STREAM for 'stream') after its own `at`.
+// A future `at` (sender clock ahead) is clamped to now on accept, so it never outlives one window from arrival.
+function aiStale(rec,now){ return now-rec.atMs>(rec.operation==='stream'?AI_STALE_STREAM:AI_STALE); }
 function aiStart(ev,quiet){ const l=ev.service, now=Date.now(); if(!AIL[l]) return; AIQ.any=true;
   const key=ev.id; if(AIQ.inflight.has(key)||AIDONE.has(key)) return;
-  const atMs=ev.atMs||now; if(now-atMs>(ev.operation==='stream'?AI_STALE_STREAM:AI_STALE)) return;
-  const rec={key,service:l,request:ev.request,operation:ev.operation||'',provider:ev.provider||'',model:ev.model||'',startMs:atMs,atMs,seenMs:ev.replay?0:now,seq:++AIQ.seq,fig:null,snap:!!quiet};
+  const atMs=Math.min(ev.atMs||now,now), op=ev.operation||'';
+  if(aiStale({atMs,operation:op},now)) return;
+  const rec={key,service:l,request:ev.request,operation:op,provider:ev.provider||'',model:ev.model||'',startMs:atMs,atMs,seq:++AIQ.seq,fig:null,snap:!!quiet};
   AIQ.inflight.set(key,rec); while(AIQ.inflight.size>2000){ const o=AIQ.inflight.values().next().value; if(o.fig) aiFade(o.fig,.3); aiRemove(o); }
   const r=AIQ.lanes[l].reqs; let i=r.length; while(i>0&&(r[i-1].startMs>rec.startMs||(r[i-1].startMs===rec.startMs&&r[i-1].seq>rec.seq))) i--; r.splice(i,0,rec); AIQ.dirty.add(l); }
 function aiFinish(ev,quiet){ const l=ev.service, now=Date.now(); if(!AIL[l]) return; AIQ.any=true;
@@ -1319,13 +1365,13 @@ function aiFinish(ev,quiet){ const l=ev.service, now=Date.now(); if(!AIL[l]) ret
   const last={service:l,request:ev.request,status}; if(ev.operation) last.operation=ev.operation; if(dm!=null) last.durationMs=dm; if(ev.provider) last.provider=ev.provider; if(ev.model) last.model=ev.model; AIQ.last=last;
   const rec=AIQ.inflight.get(key); let fig=null; if(rec){ fig=rec.fig; aiRemove(rec); }
   if(quiet) return;
-  if(!AIQ.hl){ AIQ.hl=true; highlight('good','The AI Company is serving requests.',31.6,4.6); }
+  if(!AIQ.hl){ AIQ.hl=true; highlight('good','The AI Company is serving requests.',33.6,AIO.y); }
   const ca=calm(), L=AIL[l];
   if(status==='error'&&!ca) AIQ.blink[l]=AIQ.t;
-  if(status==='ok'&&dm!=null){ AIQ.tags=AIQ.tags.filter(t=>t.key!==l); AIQ.tags.push({key:l,x:L.x,text:aiDur(dm),t0:AIQ.t}); }
+  if(status==='ok'&&dm!=null){ AIQ.tags=AIQ.tags.filter(t=>t.key!==l); AIQ.tags.push({key:l,text:aiDur(dm),t0:AIQ.t}); }
   if(ca) return;
-  if(!fig){ if(!AIQ.live||AIQ.out.length>=12) return; const win=[0,1].find(w=>!AIQ.lanes[l].reqs.slice(0,2).some(r=>r.fig&&r.fig.win===w)); if(win==null) return; fig={lane:l,x:L.x+(win?AI_DX:-AI_DX),y:AI_WIN_Y,a:0,ph:0,win,col:L.c,token:true,pre:true}; }
-  const side=fig.win===0?-1:1, gx=L.x+side*AI_GAP_DX, path=status==='ok'?[[gx,AI_WIN_Y],[gx,AI_PORTAL_Y]]:[[gx,AI_WIN_Y],[gx,AI_SPAWN_Y]];
+  if(!fig){ if(!AIQ.live||AIQ.out.length>=12) return; const win=[0,1].find(w=>!AIQ.lanes[l].reqs.slice(0,2).some(r=>r.fig&&r.fig.win===w)); if(win==null) return; { const w=aiWin(l,win); fig={lane:l,x:w[0],y:w[1],a:0,ph:0,win,col:L.c,token:true,pre:true}; } }
+  const side=fig.win===0?-1:1, gy=L.y+side*AI_GAP, path=status==='ok'?[[AX(AIA.win),gy],[AX(AIA.portal),gy]]:[[AX(AIA.win),gy],[AX(AIA.spawn),gy]];
   AIQ.out.push({kind:'exit',lane:l,x:fig.x,y:fig.y,a:fig.a,ph:fig.ph||0,moving:true,pre:!!fig.pre,status,path,pi:0,col:status==='ok'?fig.col:mix(L.c,'#9aa3ad',.6),token:status!=='error'});
   aiCapOut(); }
 /* one lane's people: desks, line, overflow. snap = place everything at its final spot (paused / reduced motion). */
@@ -1335,9 +1381,9 @@ function aiLane(l,dt,snap){ const L=AIL[l], reqs=AIQ.lanes[l].reqs, used=[false,
       if(i>=8){ if(rec.fig){ aiFade(rec.fig,.3); rec.fig=null; } continue; }
       let f=rec.fig, win=-1;
       if(i<2){ if(f&&f.win>=0) win=f.win; else { win=!used[0]?0:!used[1]?1:-1; if(win>=0) used[win]=true; } }
-      const tx=win>=0?L.x+(win?AI_DX:-AI_DX):L.x, ty=win>=0?AI_WIN_Y:AI_LINE_Y0+Math.max(0,i-2)*AI_LINE_DY;
+      const tp=win>=0?aiWin(l,win):aiSlot(l,Math.max(0,i-2)), tx=tp[0], ty=tp[1];
       if(!f){ if(rec.snap||ca){ f={lane:l,x:tx,y:ty,a:1,ph:Math.random()*6,moving:false,win,col:L.c,token:true}; }
-        else { let k=0; for(let j=0;j<i;j++) if(reqs[j].fig&&reqs[j].fig.fresh) k++; f={lane:l,x:L.x,y:AI_SPAWN_Y+Math.min(4,k)*.26,a:0,ph:Math.random()*6,moving:true,fresh:true,win,col:L.c,token:true}; }
+        else { let k=0; for(let j=0;j<i;j++) if(reqs[j].fig&&reqs[j].fig.fresh) k++; const sp=aiSpawn(l,k); f={lane:l,x:sp[0],y:sp[1],a:0,ph:Math.random()*6,moving:true,fresh:true,win,col:L.c,token:true}; }
         rec.fig=f; rec.snap=false; }
       f.win=win;
       if(ca){ f.x=tx; f.y=ty; f.a=1; f.moving=false; f.fresh=false; continue; }
@@ -1355,7 +1401,7 @@ function aiTick(dt){ AIQ.t+=dt; const ca=calm();
     if(d<=st+1e-6){ o.x=p[0]; o.y=p[1]; o.pi++; if(o.pi>=o.path.length){ if(o.status==='ok'&&AIQ.sparks.length<6) AIQ.sparks.push({lane:o.lane,t:0}); AIQ.out.splice(i,1); continue; } }
     else { o.x+=dx/d*st; o.y+=dy/d*st; o.ph+=dt*14; }
     if(o.status==='ok'){ if(o.pi===o.path.length-1){ const rem=Math.hypot(o.path[o.pi][0]-o.x,o.path[o.pi][1]-o.y); o.a=Math.min(1,rem/(AI_SPEED*.35)); } }
-    else if(o.pi>0&&o.y>6.6) o.a=Math.max(0,1-(o.y-6.6)/(AI_SPAWN_Y-6.6)); }
+    else if(o.pi>0&&o.x>AX(AIA.fade)) o.a=Math.max(0,1-(o.x-AX(AIA.fade))/(AIA.spawn-AIA.fade)); }
   for(let i=AIQ.sparks.length-1;i>=0;i--){ const sp=AIQ.sparks[i]; sp.t+=dt; if(sp.t>=.9){ AIQ.sparks.splice(i,1); AIQ.pulse=.4; } }
   for(let i=AIQ.tags.length-1;i>=0;i--) if(AIQ.t-AIQ.tags[i].t0>1.6) AIQ.tags.splice(i,1);
   aiPruneCheck(); AIQ.dirty.clear(); }
@@ -1365,7 +1411,7 @@ function aiSettle(){ aiPruneCheck(); if(!AIQ.dirty.size) return;
   for(const l of AIK) if(AIQ.dirty.has(l)){ aiLane(l,0,true); for(let i=AIQ.out.length-1;i>=0;i--) if(AIQ.out[i].lane===l) AIQ.out.splice(i,1); }
   AIQ.dirty.clear(); }
 function aiPrune(){ const now=Date.now();
-  for(const rec of [...AIQ.inflight.values()]){ if(now-Math.max(rec.atMs,rec.seenMs)>(rec.operation==='stream'?AI_STALE_STREAM:AI_STALE)){ if(rec.fig) aiFade(rec.fig,.4); aiRemove(rec); } }
+  for(const rec of [...AIQ.inflight.values()]){ if(aiStale(rec,now)){ if(rec.fig) aiFade(rec.fig,.4); aiRemove(rec); } }
   if(AIQ.fin.length&&AIQ.fin[0].ms<now-36e5) AIQ.fin=AIQ.fin.filter(x=>x.ms>=now-36e5); AIQ.hc=null; }
 function aiHour(){ const pn=performance.now(); if(AIQ.hc&&pn-AIQ.hcAt<1000) return AIQ.hc; const cut=Date.now()-36e5, h={ok:0,error:0,rejected:0}; for(const x of AIQ.fin) if(x.ms>=cut) h[x.status]++; AIQ.hc=h; AIQ.hcAt=pn; return h; }
 function aiDur(ms){ if(ms<1000) return Math.round(ms)+' ms'; const s=ms/1000; if(Math.round(s*10)/10<10) return (Math.round(s*10)/10).toFixed(1)+' s'; if(s<59.5) return Math.round(s)+' s'; const m=ms/60000; if(m<59.5) return Math.round(m)+' min'; return (Math.round(ms/360000)/10).toFixed(1)+' h'; }
@@ -1383,7 +1429,7 @@ function aiLogGate(){ const now=Date.now();
 function labelSnapshot(){ const c=P(cam.x,cam.y), k=1/cam.z, r3=v=>Math.round(v*1000)/1000, sc=r=>[r3((r[0]-c[0])*cam.z+W/2),r3((r[1]-c[1])*cam.z+H/2),r3(r[2]*cam.z),r3(r[3]*cam.z)];
   let settled=true; const labels=[];
   for(const b of buildings){ if(!b._lr) continue; const tg=b._tg??1; if(Math.abs((b._al??1)-tg)>=.01||b._sw) settled=false; const [x,y,w,h]=b._lr, s=b._ls;
-    labels.push({id:b.id,major:!!b.major,slot:b._slot,alpha:r3((b._al??1)*fxAlpha(b.fxs)),target:r3(tg),hit:b._slot!=='hidden'&&b._al>=.1,rect:sc(b._lr),
+    labels.push({id:b.id,major:!!b.major,slot:b._slot,fading:!!b._sw,alpha:r3((b._al??1)*fxAlpha(b.fxs)),target:r3(tg),hit:b._slot!=='hidden'&&b._al>=.1,rect:sc(b._lr),
       leader:b._ld&&b._slot!=='hidden'?sc([s[0]-.5*k,y+h,k,s[1]+7*k+1.6*k-(y+h)]):null}); }
   return {zoom:r3(cam.z),settled,labels,obstacles:LABEL_HARD.map(o=>({id:o.id,owner:o.owner,active:cam.z>=o.minZ,rect:sc(o.r)}))}; }
 function aiSnapshot(){ const lanes={}; let drawn=AIQ.out.length, c=P(cam.x,cam.y), r3=v=>Math.round(v*1000)/1000;
@@ -1494,7 +1540,7 @@ buildings.push({id:'park',name:'Town Park',label:true,major:true,district:'Count
   {id:'kids',name:'Kids Park',label:true,district:'Countryside',k:'eu',x:27.4,y:41.6,w:3.9,d:4.2,h:1.2,cx:29.3,cy:43.2,lx:29.05,ly:45.95,labelZ:.05,hitKey:-.5,desc:'Swings, a slide, a seesaw and a merry-go-round. Visiting families bring their children here; the rides move while someone is on them.',live:()=>`${play.swing.length+play.slide.length+play.seesaw.length+play.round.length} children playing`});
 const districts=[
   {name:'Town Park',at:[25.5,41.5],c:'#cfe3c2'},
-  {name:'Social Row',at:[36,10.5],c:'#1877f2'},{name:'AI Company',at:[31.6,4.6],c:'#1a8fa6',tid:'town-jump-ai'},{name:'Video Generator',at:[15.5,15],c:'#e3bfae'},
+  {name:'Social Row',at:[36,10.5],c:'#1877f2'},{name:'AI Company',at:[33.4,21.0],c:'#1a8fa6',tid:'town-jump-ai'},{name:'Video Generator',at:[15.5,15],c:'#e3bfae'},
   {name:'Castle',at:[24,6.5],c:K.eu.roof},{name:'Press Quarter',at:[18.5,18],c:K.eu.tint},{name:'LinkedIn Street',at:[30,18],c:K.ar.roof},
   {name:'YouTube Company',at:[18.5,30],c:VERMILION},{name:'Code Valley',at:[30,30],c:K.cn.roof},{name:'Kampung',at:[8.5,21],c:K.jv.roof},
   {name:'Perumahan',at:[40,24],c:'#cfd3dc'},{name:'Countryside',at:[20,40.5],c:PADDY}];
@@ -1517,7 +1563,7 @@ for(const g of SIG.values()){ const head=(px,py,axis)=>S(px+py,()=>{ seg([px,py,
     [['r','#e2472f'],['y','#f0b93a'],['g','#3fbf7a']].forEach(([n,c],i)=>{ const on=st===n; if(on&&night>.35){ ctx.fillStyle=c+'55'; ctx.beginPath(); ctx.arc(q[0],q[1]-12+i*4.6,5.5,0,7); ctx.fill(); } ctx.beginPath(); ctx.arc(q[0],q[1]-12+i*4.6,1.75,0,7); ctx.fillStyle=on?c:'#59636e'; ctx.fill(); }); });
   head(g.x+1.02,g.y-.02,'x'); head(g.x-.02,g.y+1.02,'x'); head(g.x-.02,g.y-.02,'y'); head(g.x+1.02,g.y+1.02,'y'); }
 
-const agents=[]; const pops=[];
+const agents=[]; const pops=[]; let popSeq=0;
 function spawn(x,y,o){ const a=Object.assign({x,y,ox:(Math.random()<.5?-1:1)*rnd(.47,.54),oy:(Math.random()<.5?-1:1)*rnd(.47,.54),path:[],cb:null,speed:1.9,color:'#8fa3b8',ph:Math.random()*6,moving:false,hidden:false,kind:'walker'},o); agents.push(a); return a; }
 function kill(a){ a.dead=true; }
 function walk(a,pts,cb){ a.path=pts; a.cb=cb||null; }
@@ -1551,7 +1597,7 @@ function stepAgent(a,dt){ if(a.kind==='car'){ if(a.tick) a.tick(a,dt); return st
   if(dist>.5&&dist<.6&&SIG.has(Math.floor(t[1])*N+Math.floor(t[0]))&&Math.abs(t[0]%1-.5)<.01&&Math.abs(t[1]%1-.5)<.01&&!a.panic&&sigAt(t[0],t[1],Math.abs(dx)>Math.abs(dy)?'x':'y')!=='g'){ a.moving=false; return; }
   if(dist<=s){ a.x=t[0]; a.y=t[1]; a.path.shift(); if(!a.path.length){ a.moving=false; const cb=a.cb; a.cb=null; if(cb) cb(a); } }
   else { a.x+=dx/dist*s; a.y+=dy/dist*s; a.moving=true; a.ph+=dt*13; } }
-function pop(x,y,z,text,color){ if(text&&pops.some(q=>q.text===text&&q.t<1.2&&Math.abs(q.x-x)+Math.abs(q.y-y)<.5)) return; pops.push({x,y,z,text,color:color||INK,t:0,tiny:!text,dur:text?3.8:1}); if(pops.length>30) pops.shift(); }
+function pop(x,y,z,text,color){ if(text&&pops.some(q=>q.text===text&&q.t<1.2&&Math.abs(q.x-x)+Math.abs(q.y-y)<.5)) return; pops.push({id:++popSeq,x,y,z,text,color:color||INK,t:0,tiny:!text,dur:text?3.8:1,cs:'wait',ci:-1,ts:0}); if(pops.length>30) pops.shift(); }
 
 /* oriented box: only the faces turned toward the viewer are drawn */
 function obox(cx,cy,L,Wd,z,h,th,col,topCol){ const c=Math.cos(th), s=Math.sin(th), hx=L/2, hy=Wd/2, pt=(u,v)=>[cx+u*c-v*s,cy+u*s+v*c];
@@ -2303,7 +2349,9 @@ function ghSnapshot(){ const o={video:videoSnapshot(),ai:aiSnapshot(),orgs:{},ha
     for(const p of org.products){ if(!p.bound) continue; const g=p.gh; o.halls[org.id+'/'+p.repo]={repo:g.name||p.repo,visual:p.visual?p.visual.number:null,lanterns:g.lan.filter(x=>!x.die).length,banners:g.ban.filter(x=>!x.die).length,carts:g.carts.map(c=>({run:c.run,status:c.st})),stamp:g.stamp?(g.stamp.ok?'approved':'changes'):null}; } }
   for(const [n,ow] of OWN) o.valley.owners[n]={type:ow.hidden?'':ow.type,host:ow.hosts.has('gitlab')?(ow.hosts.has('github')?'both':'gitlab'):'github',hidden:ow.hidden,placed:ow.plot!=null&&orgBy[n]===PLOTS[ow.plot],gate:ow.plot!=null&&orgBy[n]===PLOTS[ow.plot]?ow.plot:null,halls:[...ow.halls],over:Math.max(0,ow.repos.size-ow.halls.length)};
   return o; }
-window.brainTown={ connect(url){ return connectLive(url); }, emit:ev=>deliver({live:true,...ev}), config:CONFIG, fromPublic, snapshot:ghSnapshot, aiSnapshot, labels:labelSnapshot,
+window.brainTown={ connect(url){ return connectLive(url); }, emit:ev=>deliver({live:true,...ev}), config:CONFIG, fromPublic, snapshot:ghSnapshot, aiSnapshot, labels:labelSnapshot, callouts:calloutSnapshot,
+  /* test hook: a building's footprint as plain numbers (no names/titles), or null */
+  building(id){ const b=buildings.find(q=>q.id===id); if(!b) return null; const r=v=>Math.round(v*1000)/1000; return {id,x:r(b.x),y:r(b.y),w:r(b.w),d:r(b.d),h:r(b.h)}; },
   /* test hook: open a building detail (e.g. 'qa') and optionally a view tab (e.g. 'board') */
   openDetail(id,view,sub){ const kd=KIND[id]; if(!kd) return false; openDetail(id,sub,kd.views.some(v=>v[0]===view)?view:undefined); return true; } };
 
@@ -2378,10 +2426,23 @@ document.querySelectorAll('.spd').forEach(b=>b.onclick=()=>{ speed=+b.dataset.s;
 $('feed-toggle').onclick=e=>{ const c=$('feed').classList.toggle('closed'); e.target.textContent=c?'Show':'Hide'; e.target.setAttribute('aria-expanded',!c); };
 if(W<760){ $('feed').classList.add('closed'); $('feed-toggle').textContent='Show'; $('feed-toggle').setAttribute('aria-expanded','false'); }
 let flyTo=null;
+/* Phone framing for the AI Company: the label top sits 8 px under the title panel and the queue's lowest badge 8 px above the live feed. Computed from the real
+   geometry (P of the beacon label anchor and of the lowest badge) and the measured panels; a fixed view is the fallback when the panels cannot be measured. */
+function aiFrame(){ const hd=$('head').getBoundingClientRect(), fd=$('feed').getBoundingClientRect(), fb={x:28.2,y:17.1,z:.74};
+  if(!(hd.height>0&&fd.height>0&&H>0)) return fb;
+  const top=hd.bottom+8, bot=fd.bottom-Math.max(fd.height,130)-8, LBL=AI_LBL_PX, a=P(AX0(32.15),AY0(21.05),(AI_B.labelZ||9.45)+.55)[1], c=P(AX(AIA.badge.tts),AIL.tts.y,.15)[1]+5.5;
+  const z=Math.max(.5,Math.min(.9,(bot-top-LBL)/(c-a))), sx=270, sy=a+(H/2-(top+LBL))/z;
+  return {x:(sx/24+sy/12)/2, y:(sy/12-sx/24)/2, z}; }
+/* Phone "AI Company" jump: z 1.05 so the +n badges (z >= .8) show; plaza centred horizontally in the free area, the lowest TTS badge 12 px above the live feed. The tower top may go under the title card. */
+function aiJump(){ const fd=$('feed').getBoundingClientRect(); if(!(fd.height>0&&H>0)) return aiFrame();
+  const z=1.05, bot=fd.bottom-Math.max(fd.height,130)-12, c=P(AX(AIA.badge.tts),AIL.tts.y,.15)[1]+5.5, sy=c-(bot-H/2)/z, sx=P(33.4,AIO.y,0)[0];
+  return {x:(sx/24+sy/12)/2, y:(sy/12-sx/24)/2, z}; }
+const AI_LBL_PX=16;   // screen px from the label top down to its anchor (the label is 16 px tall and sits on the anchor)
+if(W<760){ const f=aiFrame(); cam.x=f.x; cam.y=f.y; cam.z=f.z; }
 /* ---------- highlights: the few events worth looking at, pinned above the feed and clickable ---------- */
 const HL=[]; let hlI=0, hlT=0;
 function hlSpot(h){ return h.follow&&!h.follow.dead?[h.follow.x,h.follow.y]:[h.x,h.y]; }
-function hlGo(h){ const q=hlSpot(h); flyTo={x:q[0],y:q[1],z:Math.max(cam.z,W<760?1.7:2)}; pops.push({x:q[0],y:q[1],z:.2,text:null,color:h.kind==='bad'?'#c8472f':'#dcae45',t:0,tiny:true,dur:1}); }
+function hlGo(h){ const q=hlSpot(h); flyTo={x:q[0],y:q[1],z:Math.max(cam.z,W<760?1.7:2)}; pops.push({id:++popSeq,x:q[0],y:q[1],z:.2,text:null,color:h.kind==='bad'?'#c8472f':'#dcae45',t:0,tiny:true,dur:1,cs:'wait',ci:-1,ts:0}); }
 function paintHL(fresh){ const el=$('hl'), h=HL[hlI]; if(!h){ el.hidden=true; return; } el.hidden=false; el.className=(h.kind==='bad'?'bad':h.kind==='good'?'good':'')+(fresh?' new':''); const sp=$('hl-text'); sp.textContent=h.text; const sm=document.createElement('small'); sm.textContent=`${h.clock} · highlight ${hlI+1} of ${HL.length}`; sp.append(sm); }
 function highlight(kind,text,x,y,follow){ const last=HL[0]; if(last&&last.text===text&&T-last.t<20) return; const h={kind,text,x,y,follow,t:T,clock:tzHM(Date.now())}; HL.unshift(h); if(HL.length>5) HL.pop(); hlI=0; hlT=0; paintHL(true);
   const li=document.createElement('li'); li.className='hl'; const tm=document.createElement('time'); tm.textContent=h.clock; const b=document.createElement('b'); b.textContent=kind==='bad'?'⚠ highlight':'★ highlight'; li.append(tm,b,document.createTextNode(' '+text)); li.onclick=()=>hlGo(h); logEl.prepend(li); }
@@ -2463,7 +2524,7 @@ after(rnd(95,150),disaster);
 after(rnd(25,40),crash);
 { spawn(17.35,44.15,{ox:0,oy:0,hold:true,color:'#e58fb0',hat:'beret'}); const ph=spawn(17.35,45.1,{ox:0,oy:0,hold:true,color:'#3c4654',hat:'cap',carry:'camera',next:3}); ph.tick=(b,dt)=>{ b.next-=dt; if(b.next<=0){ b.next=rnd(2.5,6); pop(17.35,44.15,.7,null,'#fbfcfa'); } }; }
 $('hl').onclick=()=>{ if(HL[hlI]) hlGo(HL[hlI]); };
-for(const d of districts){ const b=document.createElement('button'); if(d.tid) b.dataset.testid=d.tid; const i=document.createElement('i'); i.style.background=d.c; b.append(i,document.createTextNode(d.name)); b.onclick=()=>{ flyTo={x:d.at[0],y:d.at[1],z:Math.max(cam.z,W<760?1.05:1.25)}; }; $('jump').append(b); }
+for(const d of districts){ const b=document.createElement('button'); if(d.tid) b.dataset.testid=d.tid; const i=document.createElement('i'); i.style.background=d.c; b.append(i,document.createTextNode(d.name)); b.onclick=()=>{ if(W<760&&d.name==='AI Company'){ flyTo=aiJump(); return; } flyTo={x:d.at[0],y:d.at[1],z:Math.max(cam.z,W<760?1.05:1.25)}; }; $('jump').append(b); }
 $('zi').onclick=()=>{ cam.z=Math.min(3,cam.z*1.25); }; $('zo').onclick=()=>{ cam.z=Math.max(.3,cam.z/1.25); };
 
 let sel=null;
@@ -2481,8 +2542,11 @@ function hit(mx,my){ const [wx,wy]=toWorld(mx,my); let best=null,bk=-9;
   { const pad=2/cam.z, U=LABEL_HARD_U;   // AI hard obstacles beat building boxes (the union is only a pre-check, never the hit area)
     if(wx>=U[0]-pad&&wx<=U[0]+U[2]+pad&&wy>=U[1]-pad&&wy<=U[1]+U[3]+pad)
       for(const o of LABEL_HARD){ if(cam.z<o.minZ) continue; const r=o.r; if(wx>=r[0]-pad&&wx<=r[0]+r[2]+pad&&wy>=r[1]-pad&&wy<=r[1]+r[3]+pad) return AI_B; } }
-  for(const b of buildings){ if(b.nohit) continue; let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const dx of [0,b.w]) for(const dy of [0,b.d]) for(const z of [0,b.h||1.5]){ const s=P(b.x+dx,b.y+dy,z); x0=Math.min(x0,s[0]); x1=Math.max(x1,s[0]); y0=Math.min(y0,s[1]); y1=Math.max(y1,s[1]); }
-    if(wx>=x0&&wx<=x1&&wy>=y0&&wy<=y1){ const k=b.hitKey??(b.cx+b.cy); if(k>bk){bk=k;best=b;} } } return best; }
+  for(const b of buildings){ if(b.nohit) continue; let inside=false;
+    if(b.hitBoxes){ for(const hb of b.hitBoxes){ if(inHull(boxHull(hb),wx,wy)){ inside=true; break; } } }   // a building with hitBoxes tests only those parts, not its bounding box
+    else { let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const dx of [0,b.w]) for(const dy of [0,b.d]) for(const z of [0,b.h||1.5]){ const s=P(b.x+dx,b.y+dy,z); x0=Math.min(x0,s[0]); x1=Math.max(x1,s[0]); y0=Math.min(y0,s[1]); y1=Math.max(y1,s[1]); }
+      inside=wx>=x0&&wx<=x1&&wy>=y0&&wy<=y1; }
+    if(inside){ const k=b.hitKey??(b.cx+b.cy); if(k>bk){bk=k;best=b;} } } return best; }
 
 /* ============================================================
    DETAIL VIEWS — the video factory and the org boards.
@@ -3262,16 +3326,16 @@ function drawStreets(){ const R=(x0,y0,x1,y1,f,lw=0)=>poly([[x0,y0],[x1,y0],[x1,
       for(let k=0;k<5;k++){ const a=.13+k*.16; if(dx) R(x+(dx>0?1:0)-.1,y+a,x+(dx>0?1:0)+.1,y+a+.09,'#fbfcfa'); else R(x+a,y+(dy>0?1:0)-.1,x+a+.09,y+(dy>0?1:0)+.1,'#fbfcfa'); }
       if(sig){ const o=.19; if(dx>0) seg([x+1+o,y+.5],[x+1+o,y+.92],HEAVY*1.3,'#fbfcfa'); if(dx<0) seg([x-o,y+.08],[x-o,y+.5],HEAVY*1.3,'#fbfcfa'); if(dy>0) seg([x+.08,y+1+o],[x+.5,y+1+o],HEAVY*1.3,'#fbfcfa'); if(dy<0) seg([x+.5,y-o],[x+.92,y-o],HEAVY*1.3,'#fbfcfa'); } } } }
 /* soft obstacles: things that walk or queue under a label make it yield (alpha), never move it */
-function labelSoftHit(x,y,w,h,b){ const reach=b._ld===false?4:17, hit=q=>q[0]>x-6&&q[0]<x+w+6&&q[1]>y+2&&q[1]<y+h+reach;   // a facade label has no leader, so only walkers right under it count
+function labelSoftHit(x,y,w,h,b){ const reach=b._ld===false?4:17, hit=q=>q[0]>x-6&&q[0]<x+w+6&&q[1]>y+2&&q[1]<y+h+reach;
+  if(b.id==='ai') return false;   // the centrepiece label stays solid   // a facade label has no leader, so only walkers right under it count
   for(const a of agents){ if(a.hidden||a.dead) continue; if(hit(P(a.x+(a.kind==='car'?(a.lx||0):a.ox),a.y+(a.kind==='car'?(a.ly||0):a.oy),0))) return true; }
-  if(b.id==='ai') return false;
   const u=LABEL_PLAZA_SOFT; if(x+w+6<u[0]||x-6>u[2]||y+h+17<u[1]||y+2>u[3]) return false;
   for(const l of AIK){ const r=AIQ.lanes[l].reqs; for(let i=0;i<Math.min(8,r.length);i++){ const f=r[i].fig; if(f&&hit(P(f.x,f.y,0))) return true; } }
   for(const o of AIQ.out) if(hit(P(o.x,o.y,0))) return true; return false; }
 /* Candidate slots per label, first clear one wins: home (centred above its anchor), lift (bumped up over other labels / hard rects), facade (on its own
    building, no leader), hidden. A slot change cross-fades (opacity only); pan and queue traffic never change a slot, only zoom and the text width do. */
 function layoutLabels(dt=0){ const k=1/cam.z, placed=[], rm=RMQ.matches, U=LABEL_HARD_U, act=LABEL_HARD.filter(o=>cam.z>=o.minZ), decay=1-Math.exp(-dt/LABEL_TAU);
-  const L=buildings.filter(b=>{ b._lr=null; if(!b.label||!(b.major||cam.z>=.85)){ b._slot=null; return false; } return true; }).sort((a,b)=>(b.major?1:0)-(a.major?1:0));
+  const L=buildings.filter(b=>{ b._lr=null; b._nr=null; if(!b.label||!(b.major||cam.z>=.85)){ b._slot=null; return false; } return true; }).sort((a,b)=>(b.id==='ai'?1:0)-(a.id==='ai'?1:0)||(b.major?1:0)-(a.major?1:0));   // the centrepiece label is placed first and always gets home
   const hardHit=(x,y,w,h,m,own)=>{ if(x-m>=U[0]+U[2]||x+w+m<=U[0]||y-m>=U[1]+U[3]||y+h+m<=U[1]) return null;
     for(const o of act){ if(o.owner===own) continue; const r=o.r; if(x<r[0]+r[2]+m&&x+w+m>r[0]&&y<r[1]+r[3]+m&&y+h+m>r[1]) return o; } return null; };
   const placedHit=(x,y,w,h,g)=>placed.find(r=>x<r[0]+r[2]+g&&x+w+g>r[0]&&y<r[1]+r[3]+g&&y+h+g>r[1]);
@@ -3293,12 +3357,15 @@ function layoutLabels(dt=0){ const k=1/cam.z, placed=[], rm=RMQ.matches, U=LABEL
         if(clear(fx,fy,0,false)){ slot='facade'; rect=[fx,fy,w,h]; ld=false; } else { slot='hidden'; rect=[x,y0,w,h]; } } }
     if(slot!=='hidden') placed.push(rect);
     b._ls=s; b._ln=nm; b._want=slot;
-    if(b._slot==null||rm||b._slot===slot){ b._slot=slot; b._cr=rect; b._ld=ld; b._sw=false; } else b._sw=true;   // a slot change keeps drawing the committed rect while it fades out
-    b._lr=b._cr;
+    const lo=slot==='lift'?(rect[1]-y0)/k:0;   // lift offset in screen px, so it scales with zoom
+    if(b._slot==null||rm||b._slot===slot){ b._slot=slot; b._cr=rect; b._co=lo; b._ld=ld; b._sw=false; } else b._sw=true;   // a slot change keeps drawing the committed slot while it fades out
+    b._nr=b._sw&&slot!=='hidden'?rect:null; b._nld=ld;   // the incoming rect, which a callout must also keep clear of while the labels cross-fade
+    if(b._sw){ const fy2=P(b.cx,b.cy,(b.h||2)*.45), cs=b._slot;   // fading-out label: re-derive the committed slot at the current zoom so it keeps tracking size and position
+      b._lr=cs==='facade'?[fy2[0]-w/2,fy2[1]-h/2,w,h]:cs==='lift'?[x,y0+(b._co||0)*k,w,h]:[x,y0,w,h]; } else b._lr=b._cr;
     const tg=b._sw||b._slot==='hidden'?0:(sel===b?1:(labelSoftHit(b._lr[0],b._lr[1],b._lr[2],b._lr[3],b)?LABEL_YIELD_A:1));
     const snap=b._al==null||(rm&&(b._sw||(b._tg0!==tg&&(tg===0||b._tg0===0))));   // reduced motion snaps slot changes only; soft yields still ease
     b._tg=tg; b._tg0=tg; b._al=snap?tg:b._al+(tg-b._al)*decay;
-    if(b._sw&&b._al<.03){ b._slot=slot; b._cr=b._lr=rect; b._ld=ld; b._sw=false; } }
+    if(b._sw&&b._al<.03){ b._slot=slot; b._cr=b._lr=rect; b._co=lo; b._ld=ld; b._sw=false; } }
   return L; }
 function label(b){ const fa=fxAlpha(b.fxs); if(fa<=.004||b._al<=.004) return; const k=1/cam.z, [x,y,w,h]=b._lr, s=b._ls; ctx.globalAlpha=b._al*fa; ctx.strokeStyle=INK; ctx.lineWidth=1*k;
   if(b._ld){ ctx.beginPath(); ctx.moveTo(s[0],y+h); ctx.lineTo(s[0],s[1]+7*k); ctx.stroke(); ctx.beginPath(); ctx.arc(s[0],s[1]+7*k,1.6*k,0,7); ctx.fillStyle=INK; ctx.fill(); }
@@ -3331,25 +3398,44 @@ function render(dt=0){
   { const tn=tintNow(); if(tn[3]>.004){ ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0); ctx.fillStyle=`rgba(${tn[0]|0},${tn[1]|0},${tn[2]|0},${tn[3]})`; ctx.fillRect(0,0,W,H); ctx.restore(); } }
   if(night>.05){ ctx.save(); ctx.globalCompositeOperation='lighter'; for(const [x,y,z,r,c,on] of GLOW){ if(on&&!on()) continue; const q=P(x,y,z), g=ctx.createRadialGradient(q[0],q[1],0,q[0],q[1],r); g.addColorStop(0,c); g.addColorStop(1,'rgba(0,0,0,0)'); ctx.globalAlpha=night*.55; ctx.fillStyle=g; ctx.beginPath(); ctx.arc(q[0],q[1],r,0,7); ctx.fill(); }
     ctx.globalAlpha=night; for(let i=0;i<16;i++){ const an=T*.4+i*2.4, q=P(23.2+Math.cos(an*.7+i)*(3.9+(i%4)*.5),41.2+Math.sin(an+i*1.3)*(3.8+(i%3)*.5),.3+.25*Math.sin(T*1.3+i)); if(Math.sin(T*2.2+i*1.7)<.1) continue; ctx.fillStyle='rgba(214,255,120,.9)'; ctx.beginPath(); ctx.arc(q[0],q[1],1.3,0,7); ctx.fill(); }
-    for(let x=25.3;x<36;x+=.42){ if(Math.abs(x-30.5)<.6) continue; const q=P(x,18.02,.95-.07*Math.sin((x-25.3)/.42*.9)), r=P(x,18.98,.95-.07*Math.sin((x-25.3)/.42*.9)); ctx.fillStyle=['rgba(255,214,107,.95)','rgba(255,140,110,.95)','rgba(140,220,255,.95)'][Math.round(x/.42)%3]; for(const m of [q,r]){ ctx.beginPath(); ctx.arc(m[0],m[1],1.5,0,7); ctx.fill(); } }
+    for(let x=25.3;x<36;x+=.42){ if(Math.abs(x-30.5)<.6) continue; const q=P(x,18.02,.95-.07*Math.sin((x-25.3)/.42*.9)), r=P(x,18.98,.95-.07*Math.sin((x-25.3)/.42*.9)); ctx.fillStyle=['rgba(255,214,107,.95)','rgba(255,140,110,.95)','rgba(140,220,255,.95)'][Math.round(x/.42)%3]; for(const m of [q,r]){ if(aiOccluded(m)) continue; ctx.beginPath(); ctx.arc(m[0],m[1],1.5,0,7); ctx.fill(); } }
     ctx.restore(); }
   for(const b of layoutLabels(dt)) label(b);
   drawCallouts(); }
-function drawCallouts(){ const k=1/cam.z, placed=[]; for(const b of buildings) if(b._lr&&b._slot!=='hidden') placed.push(b._lr);
-  for(const o of LABEL_HARD) if(cam.z>=o.minZ) placed.push([o.r[0],o.r[1],o.r[2],o.r[3],'bottom']);   // hard label obstacles: callouts go above them
-  const cr=cv.getBoundingClientRect(); for(const id of ['head','feed','jump','zoom','card']){ const el=$(id); if(!el||!el.offsetWidth) continue; const r=el.getBoundingClientRect(), a=toWorld(r.left-cr.left,r.top-cr.top), b2=toWorld(r.right-cr.left,r.bottom-cr.top); placed.push([a[0],a[1],b2[0]-a[0],b2[1]-a[1],(r.top+r.bottom)/2<cr.top+H/2?'top':'bottom']); }
-  const w0=toWorld(10,0)[0], w1=toWorld(W-10,0)[0], v0=toWorld(0,0)[1], v1=toWorld(0,H)[1], texty=pops.filter(p=>!p.tiny), shown=new Set(texty.slice(-6));
-  for(const p of pops){ const s=P(p.x,p.y,p.z), al=Math.max(0,Math.min(1,p.t*6,(p.dur-p.t)*2.5));
-    if(p.tiny||p.t<.9){ const q=Math.min(1,p.t/.9); ctx.globalAlpha=1-q; ctx.beginPath(); ctx.arc(s[0],s[1],(5+q*16)*k,0,7); ctx.strokeStyle=p.color; ctx.lineWidth=2*k; ctx.stroke(); ctx.globalAlpha=1; ctx.strokeStyle=INK; }
-    if(p.tiny||!shown.has(p)||al<=0||s[0]<w0||s[0]>w1||s[1]<v0||s[1]>v1) continue;
-    const f=11.5*k, h=21*k; ctx.font=`500 ${f}px "IBM Plex Sans"`; const w=ctx.measureText(p.text).width+20*k; let x=Math.max(w0,Math.min(w1-w,s[0]-w/2)), y=s[1]-h-30*k;
-    for(let n=0;n<14;n++){ const hit=placed.find(r=>x<r[0]+r[2]+4*k&&x+w+4*k>r[0]&&y<r[1]+r[3]+3*k&&y+h+3*k>r[1]); if(!hit) break; y=hit[4]==='top'?hit[1]+hit[3]+6*k:hit[1]-h-5*k; }
-    placed.push([x,y,w,h]); const yy=y+(1-Math.min(1,p.t*5))*9*k, ax=Math.max(x+8*k,Math.min(x+w-8*k,s[0]));
+/* Callouts (text pops). Labels are laid out first and never move for a callout; a callout only takes free space. If there is none it waits (up to 1 s) and is then dropped:
+   the ring pulse stays and the feed still has the text. Candidates are tried in a fixed order (CALLOUT_ORDER) and a shown callout keeps its candidate while it stays clear.
+   cs: 'wait' | 'shown' | 'gone'. Nothing here is stored as a world rect: candidates are rebuilt every frame at the current zoom. */
+const CALLOUT_ORDER=[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[3,0],[3,1],[3,2],[2,0],[2,1],[2,2]];   // [row R0 R1 R2 B=3, column C L R]
+function drawCallouts(){ const k=1/cam.z, ca=calm(), W0=toWorld(4,0)[0], W1=toWorld(W-4,0)[0], V0=toWorld(0,0)[1]+4*k, V1=toWorld(0,H)[1]-4*k, max=calloutMax();
+  for(const p of pops){ p._dr=null; p._al=0; if(p.tiny||p.t<.9){ const s=P(p.x,p.y,p.z), q=Math.min(1,p.t/.9); ctx.globalAlpha=1-q; ctx.beginPath(); ctx.arc(s[0],s[1],(ca?5:5+q*16)*k,0,7); ctx.strokeStyle=p.color; ctx.lineWidth=2*k; ctx.stroke(); ctx.globalAlpha=1; ctx.strokeStyle=INK; } }
+  const live=pops.filter(p=>!p.tiny&&p.cs!=='gone'); if(!live.length) return;
+  // obstacles: visible labels (and the incoming rect of a cross-fade) with their leaders, the active hard rects, the DOM panels
+  const obs=[], leader=(r,s)=>[s[0]-1.5*k,r[1]+r[3],3*k,s[1]+7*k+1.6*k-(r[1]+r[3])];
+  for(const b of buildings){ if(!b._lr||b._slot==='hidden'||!(b._al>.02)) continue; obs.push(b._lr); if(b._ld) obs.push(leader(b._lr,b._ls)); if(b._nr){ obs.push(b._nr); if(b._nld) obs.push(leader(b._nr,b._ls)); } }
+  for(const b of buildings){ if(b._nr&&(!b._lr||b._slot==='hidden'||!(b._al>.02))){ obs.push(b._nr); if(b._nld) obs.push(leader(b._nr,b._ls)); } }
+  for(const o of LABEL_HARD) if(cam.z>=o.minZ) obs.push(o.r);
+  const cr=cv.getBoundingClientRect(); for(const id of ['head','feed','jump','zoom','card']){ const el=$(id); if(!el||!el.offsetWidth) continue; const r=el.getBoundingClientRect(), a=toWorld(r.left-cr.left,r.top-cr.top), b2=toWorld(r.right-cr.left,r.bottom-cr.top); obs.push([a[0],a[1],b2[0]-a[0],b2[1]-a[1]]); }
+  const placed=[], mx=4*k, my=3*k, free=r=>{ for(const o of obs) if(r[0]<o[0]+o[2]+mx&&r[0]+r[2]+mx>o[0]&&r[1]<o[1]+o[3]+my&&r[1]+r[3]+my>o[1]) return false;
+    for(const o of placed) if(r[0]<o[0]+o[2]+mx&&r[0]+r[2]+mx>o[0]&&r[1]<o[1]+o[3]+my&&r[1]+r[3]+my>o[1]) return false; return true; };
+  const try1=(p,pref)=>{ const s=P(p.x,p.y,p.z); if(s[0]<W0||s[0]>W1||s[1]<V0||s[1]>V1) return false;
+    const h=21*k; ctx.font=`500 ${11.5*k}px "IBM Plex Sans"`; const w=ctx.measureText(p.text).width+20*k; if(w>W1-W0) return false;
+    const order=pref>=0?[pref,...CALLOUT_ORDER.keys()]:[...CALLOUT_ORDER.keys()];
+    for(const ci of order){ const [row,col]=CALLOUT_ORDER[ci], y=row===0?s[1]-h-30*k:row===1?s[1]-2*h-36*k:row===2?s[1]-3*h-42*k:s[1]+16*k,
+        x=Math.max(W0,Math.min(W1-w,col===0?s[0]-w/2:col===1?s[0]-w+14*k:s[0]-14*k)), rr=[x,y,w+2.5*k,h+2.5*k+4*k];   // the reserve includes the shadow and the slide
+      if(rr[1]<V0||rr[1]+rr[3]>V1||rr[0]<W0||rr[0]+rr[2]>W1) continue;
+      if(!free(rr)) continue; p.ci=ci; p._b=[x,y,w,h]; placed.push(rr); return true; } return false; };
+  const byId=(a,b)=>a.id-b.id, shownNow=[];
+  for(const p of live.filter(p=>p.cs==='shown').sort(byId)){ if(try1(p,p.ci)) shownNow.push(p); else p.cs='gone'; }
+  for(const p of live.filter(p=>p.cs==='wait').sort(byId)){ if(shownNow.length<max&&try1(p,-1)){ p.cs='shown'; p.ts=p.t; shownNow.push(p); } else if(p.t>1) p.cs='gone'; }
+  for(const p of shownNow){ const s=P(p.x,p.y,p.z), [x,y,w,h]=p._b, e=Math.min(1,(p.t-p.ts)/.2), yy=ca?y:y+4*k*Math.pow(1-e,3), al=Math.max(0,Math.min(1,(p.t-p.ts)*6,(p.dur-p.t)*2.5)); p._al=al; if(al<=0) continue;
+    const ax=Math.max(x+8*k,Math.min(x+w-8*k,s[0]));
     ctx.globalAlpha=al; ctx.strokeStyle=INK; ctx.lineWidth=1*k; ctx.beginPath(); ctx.moveTo(s[0],s[1]); ctx.lineTo(ax,yy>s[1]?yy:yy+h); ctx.stroke(); ctx.beginPath(); ctx.arc(s[0],s[1],2.6*k,0,7); ctx.fillStyle=p.color; ctx.fill(); ctx.stroke();
     ctx.fillStyle='rgba(31,43,58,.16)'; ctx.fillRect(x+2.5*k,yy+2.5*k,w,h); ctx.fillStyle='#fff'; ctx.fillRect(x,yy,w,h); ctx.fillStyle=p.color; ctx.fillRect(x,yy,5*k,h); ctx.lineWidth=1.2*k; ctx.strokeRect(x,yy,w,h);
-    ctx.fillStyle=INK; ctx.textAlign='left'; ctx.fillText(p.text,x+12*k,yy+h-6.5*k); ctx.globalAlpha=1; }
-
-}
+    ctx.fillStyle=INK; ctx.font=`500 ${11.5*k}px "IBM Plex Sans"`; ctx.textAlign='left'; ctx.fillText(p.text,x+12*k,yy+h-6.5*k); ctx.globalAlpha=1; p._dr=[x,yy,w+2.5*k,h+2.5*k]; } }
+const calloutMax=()=>W<760?2:4;
+/* test hook: the callouts of the last frame in screen CSS px (same conversion as labelSnapshot); ids and state only, no text */
+function calloutSnapshot(){ const c=P(cam.x,cam.y), r3=v=>Math.round(v*1000)/1000, sc=r=>[r3((r[0]-c[0])*cam.z+W/2),r3((r[1]-c[1])*cam.z+H/2),r3(r[2]*cam.z),r3(r[3]*cam.z)];
+  return {zoom:r3(cam.z),max:calloutMax(),items:pops.filter(p=>!p.tiny).map(p=>({id:p.id,state:p.cs,alpha:r3(p._al||0),rect:p._dr?sc(p._dr):null,anchor:(q=>[r3((q[0]-c[0])*cam.z+W/2),r3((q[1]-c[1])*cam.z+H/2)])(P(p.x,p.y,p.z))}))}; }
 
 /* boot: populate, then fast-forward so the town opens mid-morning, already busy */
 for(let i=0;i<16;i++) resident(); for(let i=0;i<16;i++) cart();

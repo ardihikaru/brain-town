@@ -97,6 +97,8 @@ const LabelsSchema = z.object({
       id: z.string(),
       major: z.boolean(),
       slot: z.enum(['home', 'lift', 'facade', 'hidden']),
+      /** True while the label cross-fades out of its old slot. */
+      fading: z.boolean(),
       alpha: z.number(),
       target: z.number(),
       hit: z.boolean(),
@@ -107,6 +109,44 @@ const LabelsSchema = z.object({
   obstacles: z.array(z.object({ id: z.string(), owner: z.string(), active: z.boolean(), rect: Rect4 })),
 });
 export type LabelsSnapshot = z.infer<typeof LabelsSchema>;
+
+const CalloutsSchema = z.object({
+  zoom: z.number(),
+  max: z.number().int().positive(),
+  items: z.array(
+    z.object({
+      id: z.number().int(),
+      state: z.enum(['wait', 'shown', 'gone']),
+      alpha: z.number(),
+      rect: Rect4.nullable(),
+      anchor: z.tuple([z.number(), z.number()]),
+    }),
+  ),
+});
+export type CalloutsSnapshot = z.infer<typeof CalloutsSchema>;
+
+/** One animation frame seen by `watchCallouts`: only frames with a callout on screen are kept. */
+export interface CalloutFrame {
+  max: number;
+  shown: number;
+  callouts: { id: number; rect: [number, number, number, number] }[];
+  labels: { id: string; rect: [number, number, number, number] }[];
+  obstacles: { id: string; rect: [number, number, number, number] }[];
+}
+export interface CalloutWatch {
+  frames: number;
+  /** Largest number of callouts in state 'shown' in one frame. */
+  maxShown: number;
+  withCallouts: CalloutFrame[];
+}
+
+/** Label heights seen by `zoomStepAndSample`, frame by frame after one zoom step. */
+export interface LabelHeights {
+  zoom: number;
+  frames: number;
+  fadingSeen: boolean;
+  heights: { id: string; fading: boolean; height: number }[];
+}
 
 /** The town (/). It reads /events (SSE) live; `?sim=1` forces the built-in simulator. */
 export class TownPage extends BasePage {
@@ -402,6 +442,29 @@ export class TownPage extends BasePage {
     return { width: box!.width, height: box!.height };
   }
 
+  /** Bottom edge of the title panel and top edge of the live feed panel, in canvas CSS px. */
+  async panelEdges(): Promise<{ titleBottom: number; feedTop: number }> {
+    const canvas = await this.canvas.boundingBox();
+    const head = await this.page.locator('#head').boundingBox();
+    const feed = await this.page.locator('#feed').boundingBox();
+    expect(canvas).not.toBeNull();
+    expect(head).not.toBeNull();
+    expect(feed).not.toBeNull();
+    return { titleBottom: head!.y + head!.height - canvas!.y, feedTop: feed!.y - canvas!.y };
+  }
+
+  /** A building record from the read-only hook `window.brainTown.building(id)`: footprint and height, or null. */
+  async building(id: string): Promise<{ id: string; x: number; y: number; w: number; d: number; h: number } | null> {
+    const raw = await this.page.evaluate(
+      (key) => (window as unknown as { brainTown: { building: (id: string) => unknown } }).brainTown.building(key),
+      id,
+    );
+    return z
+      .object({ id: z.string(), x: z.number(), y: z.number(), w: z.number(), d: z.number(), h: z.number() })
+      .nullable()
+      .parse(raw);
+  }
+
   /** A screenshot of the canvas area around the given canvas-relative rects, for the test report only. */
   async screenshotAround(rects: readonly (readonly number[])[]): Promise<Buffer> {
     const box = (await this.canvas.boundingBox())!;
@@ -415,6 +478,11 @@ export class TownPage extends BasePage {
 
   /** The "AI Company" jump button of the town's building list. */
   readonly jumpAi = this.page.getByTestId('town-jump-ai');
+
+  /** A district jump button of the town's building list, by its visible name (e.g. "Social Row"). */
+  jumpTo(district: string): Locator {
+    return this.page.getByRole('navigation', { name: 'Jump to district' }).getByRole('button', { name: district });
+  }
 
   /** The header clock: `data-tz` is the zone, the text is "HH:MM:SS <label>". */
   readonly clock = this.page.getByTestId('town-clock');
@@ -523,6 +591,157 @@ export class TownPage extends BasePage {
       (window as unknown as { brainTown: { labels: () => unknown } }).brainTown.labels(),
     );
     return LabelsSchema.parse(raw);
+  }
+
+  /** The text callouts (`window.brainTown.callouts()`): state, alpha and screen rect in canvas CSS px. */
+  async callouts(): Promise<CalloutsSnapshot> {
+    const raw = await this.page.evaluate(() =>
+      (window as unknown as { brainTown: { callouts: () => unknown } }).brainTown.callouts(),
+    );
+    return CalloutsSchema.parse(raw);
+  }
+
+  /**
+   * Emits town-bus events (the town's own shape, as `fromPublic` would produce them) that pop text callouts.
+   * Needs a town opened with `gotoIsolated`, so nothing else competes for the callout space.
+   */
+  async emitBus(events: readonly Record<string, unknown>[]): Promise<void> {
+    await this.page.evaluate((list) => {
+      const town = (window as unknown as { brainTown: { emit(e: unknown): void } }).brainTown;
+      for (const ev of list) town.emit(ev);
+    }, events);
+  }
+
+  /**
+   * Watches the callouts on every animation frame for `ms` of wall time and emits `burst()` every `everyMs`, so the
+   * check does not depend on when a poll happens to run. Each frame reads labels, obstacles and callouts together.
+   * `batches` are the event lists to emit in turn (they are plain data, so they cross into the page).
+   */
+  async watchCallouts(
+    ms: number,
+    batches: readonly (readonly Record<string, unknown>[])[],
+    everyMs: number,
+  ): Promise<CalloutWatch> {
+    return this.page.evaluate(
+      ({ duration, list, every }) =>
+        new Promise<{
+          frames: number;
+          maxShown: number;
+          withCallouts: {
+            max: number;
+            shown: number;
+            callouts: { id: number; rect: [number, number, number, number] }[];
+            labels: { id: string; rect: [number, number, number, number] }[];
+            obstacles: { id: string; rect: [number, number, number, number] }[];
+          }[];
+        }>((resolve) => {
+          type R4 = [number, number, number, number];
+          const town = (
+            window as unknown as {
+              brainTown: {
+                emit(e: unknown): void;
+                callouts(): { max: number; items: { id: number; state: string; alpha: number; rect: R4 | null }[] };
+                labels(): {
+                  labels: { id: string; alpha: number; rect: R4 }[];
+                  obstacles: { id: string; active: boolean; rect: R4 }[];
+                };
+              };
+            }
+          ).brainTown;
+          const out = { frames: 0, maxShown: 0, withCallouts: [] as never[] } as {
+            frames: number;
+            maxShown: number;
+            withCallouts: unknown[];
+          };
+          const t0 = performance.now();
+          let next = 0;
+          let batch = 0;
+          const tick = () => {
+            const now = performance.now();
+            if (now - t0 >= duration) return resolve(out as never);
+            if (now >= next) {
+              next = now + every;
+              for (const ev of list[batch % list.length]!) town.emit(ev);
+              batch += 1;
+            }
+            const c = town.callouts();
+            const shown = c.items.filter((i) => i.state === 'shown');
+            out.frames += 1;
+            out.maxShown = Math.max(out.maxShown, shown.length);
+            const visible = shown.filter((i) => i.alpha > 0.02 && i.rect !== null);
+            if (visible.length > 0) {
+              const l = town.labels();
+              out.withCallouts.push({
+                max: c.max,
+                shown: shown.length,
+                callouts: visible.map((i) => ({ id: i.id, rect: i.rect as R4 })),
+                labels: l.labels.filter((x) => x.alpha > 0.02).map((x) => ({ id: x.id, rect: x.rect })),
+                obstacles: l.obstacles.filter((o) => o.active).map((o) => ({ id: o.id, rect: o.rect })),
+              });
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }),
+      { duration: ms, list: batches, every: everyMs },
+    );
+  }
+
+  /**
+   * Presses a zoom button once, then reads every label's CSS rect height on each following animation frame until the
+   * labels settle (at most `maxFrames`). The first reading is taken in the same frame as the press.
+   */
+  async zoomStepAndSample(direction: 'in' | 'out', maxFrames: number): Promise<LabelHeights> {
+    const button = direction === 'in' ? this.zoomIn : this.zoomOut;
+    const handle = await button.elementHandle();
+    expect(handle).not.toBeNull();
+    return this.page.evaluate(
+      ({ el, frames }) =>
+        new Promise<{
+          zoom: number;
+          frames: number;
+          fadingSeen: boolean;
+          heights: { id: string; fading: boolean; height: number }[];
+        }>((resolve) => {
+          const town = (
+            window as unknown as {
+              brainTown: {
+                labels(): {
+                  zoom: number;
+                  settled: boolean;
+                  labels: { id: string; fading: boolean; rect: number[] }[];
+                };
+              };
+            }
+          ).brainTown;
+          (el as HTMLButtonElement).click();
+          const out = {
+            zoom: 0,
+            frames: 0,
+            fadingSeen: false,
+            heights: [] as { id: string; fading: boolean; height: number }[],
+          };
+          const tick = () => {
+            const s = town.labels();
+            out.zoom = s.zoom;
+            out.frames += 1;
+            for (const l of s.labels) {
+              if (l.fading) out.fadingSeen = true;
+              out.heights.push({ id: l.id, fading: l.fading, height: l.rect[3]! });
+            }
+            // The first frames may still show the pre-step state, so settling only counts from the fourth frame on.
+            if ((s.settled && out.frames >= 4) || out.frames >= frames) return resolve(out);
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }),
+      { el: handle, frames: maxFrames },
+    );
+  }
+
+  /** Jumps the page's fake clock forward by `ms` (due timers fire once; `Date` and `performance.now` move). */
+  async fastForwardClock(ms: number): Promise<void> {
+    await this.page.clock.fastForward(ms);
   }
 
   /** Waits until every label has reached its alpha target and no slot switch is pending (a walker may delay it briefly). */
