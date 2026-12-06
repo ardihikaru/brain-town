@@ -391,7 +391,7 @@ const CONFIG = {
      video.unfinished      {id:"r:<run>",run,stage,code?,channel,atMs,anim}   from video.render_failed: the run stopped. Calm "did not finish", never a reason.
      video.ready           also carries run?,code?: it clears the building person of the same run, else of the same code.
    AI Company (ai:true; made by fromPublic from source "ai" envelopes, ids "ai-<service>-<request>-s|f"; see docs/integrations/ai-company.md).
-     One person in the AI Plaza is one request in progress. ai-manager, stt-manager and tts-manager share the integration; service is ai|stt|tts.
+     One person in the AI Plaza (centre of town, east of the tower, x 32.6..36, y 19..24) is one request in progress. ai-manager, stt-manager and tts-manager share the integration; service is ai|stt|tts.
      id is the correlation key "<service>:<request>". provider and model are absent when the product is hidden (masked server-side); durationMs is absent when unknown.
      ai.request.started   {id,service,request,operation?,provider?,model?,atMs,ai}                     a person joins that service's lane (two desks per lane, the rest line up)
      ai.request.finished  {id,service,request,status:"ok"|"error"|"rejected",durationMs?,operation?,provider?,model?,atMs,ai}
