@@ -20,6 +20,20 @@ export class IntegrationsPage extends BasePage {
     await this.page.getByTestId('int-add-animora').click();
   }
 
+  /** The "AI Company" button of the add card (`#setup-new-ai`). */
+  async addAi(): Promise<void> {
+    await this.page.getByTestId('int-add-ai').click();
+  }
+
+  /** The AI Company card of one integration and its "shared by" line. */
+  aiCard(id: string) {
+    return this.page.getByTestId(`ai-card-${id}`);
+  }
+
+  aiCardServices(id: string) {
+    return this.page.getByTestId(`ai-card-services-${id}`);
+  }
+
   /** The Animora group of the list, one card per integration, and the card's feed line. */
   readonly animoraGroup = this.page.getByTestId('igroup-animora');
 
