@@ -2085,7 +2085,7 @@ const Sim={ vis:0, active:0,
   },
   /* AI Company: three lanes of sample requests (ai, stt, tts) and now and then a burst of chats; shaped like the town events fromPublic makes */
   aiN:0,
-  aiReq(svc,op,dur,prov){ const n=++this.aiN, [provider,model]=pick(prov), request='sim'+n, id=svc+':'+request, base={id,service:svc,request,operation:op,provider,model,ai:true}, r=Math.random(), status=r<.93?'ok':r<.96?'error':'rejected', d=status==='rejected'?rnd(.05,.3):dur;
+  aiReq(svc,op,dur,prov,open){ const n=++this.aiN, [provider,model]=pick(prov), request='sim'+n, id=svc+':'+request, base={id,service:svc,request,operation:op,provider,model,ai:true}, r=Math.random(), status=open||r<.93?'ok':r<.96?'error':'rejected', d=status==='rejected'?rnd(.05,.3):dur;
     bus.emit({type:'ai.request.started',...base,atMs:Date.now()});
     after(d,()=>{ if(this.run) bus.emit({type:'ai.request.finished',...base,status,durationMs:Math.round(d*1000),atMs:Date.now()}); }); },
   aiLoop(){ const AIP=[['claude','claude-sonnet-4-5'],['codex','gpt-5-codex'],['minimax','MiniMax-M2']], SP=[['azure','whisper-1'],['local','faster-whisper-large-v3']], TP=[['minimax','speech-02-hd'],['azure','en-US-neural']];
@@ -2098,7 +2098,7 @@ const Sim={ vis:0, active:0,
     const burst=first=>after(first,()=>{ if(!this.run) return; const k=9+Math.floor(Math.random()*6); for(let i=0;i<k;i++) after(rnd(0,3),()=>{ if(this.run) this.aiReq('ai','chat',rnd(3,9.2),AIP); }); burst(rnd(40,70)); });
     burst(booting?45+rnd(8,20):rnd(40,70));
     /* open requests when the page opens (the first 45 s of town time run while it boots, so these outlast it) */
-    const hold=booting?45:0; this.aiReq('ai','chat',hold+rnd(8,14),AIP); this.aiReq('ai','vision',hold+rnd(10,18),AIP); this.aiReq('tts','synthesize',hold+rnd(6,12),TP); this.aiReq('stt','stream',hold+rnd(12,20),SP); },
+    const hold=booting?45:0; this.aiReq('ai','chat',hold+rnd(8,14),AIP,1); this.aiReq('ai','vision',hold+rnd(10,18),AIP,1); this.aiReq('tts','synthesize',hold+rnd(6,12),TP,1); this.aiReq('stt','stream',hold+rnd(12,20),SP,1); },
   dayTick(){ if(this.run) bus.emit({type:'magazine.printed',issue:127+day}); },
   /* called every second by the wall clock: releases the slots that are due, at most one per channel and tick (upload, then published 3 s of town time later) */
   due(now){ if(!this.dueQ.length) return; const seen=new Set();
