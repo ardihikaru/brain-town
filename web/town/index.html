@@ -84,7 +84,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #feed.closed #hl{border-bottom:0}
 
 #jump{left:16px;right:16px;bottom:16px;padding:8px 10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;width:fit-content;max-width:calc(100% - 32px)}
-#jump span{font-size:11px;color:var(--ink-soft);margin-right:2px}
+#jump span{font-size:11px;color:var(--ink-soft);margin-right:2px;flex:none;white-space:nowrap}
 #jump button{font-size:12px;display:inline-flex;align-items:center;gap:6px}
 #jump button i{width:9px;height:9px;border:1px solid var(--ink);display:inline-block}
 #zoom{right:16px;bottom:16px;padding:6px;display:flex;gap:5px}
@@ -3398,12 +3398,12 @@ function layoutLabels(dt=0){ const k=1/cam.z, placed=[], rm=RMQ.matches, U=LABEL
       const ex=pr<9&&pr>0?LABEL_HYS:0; let y=Math.max(y0,vy0), dx=null;
       for(let n=0;n<7;n++){ for(const d of nudges(x,y,w,h,lim0)) if(free([x+d,y,w,h])){ dx=d; break; } if(dx!=null) break;
         let ny=y; for(const o of O) if(x<o[2]&&x+w>o[0]&&y<o[3]&&y+h>o[1]) ny=Math.max(ny,o[3]); ny=Math.max(ny,vy0); if(ny===y) break; y=ny; }
-      let ok=dx!=null&&Math.abs(dx)<=lim0-ex*k&&w<=vx1-vx0&&y+h<=Math.min(crownY,vy1)-ex*k;   // coming back from hidden needs 12 px to spare on the sideways limit, the crown and the bottom
+      let ok=dx!=null&&Math.abs(dx)<=Math.max(0,lim0-ex*k)&&w<=vx1-vx0&&y+h<=Math.min(crownY,vy1)-ex*k;   // coming back from hidden needs 12 px to spare on the sideways limit, the crown and the bottom
       if(ok) for(const o of O) if(x+dx<o[2]&&x+dx+w>o[0]&&o[3]>y+.5*k&&y+h>o[1]-ex*k){ ok=false; break; }   // a panel below the pinned label needs the same spare room
       if(ok){ slot='home'; rect=[x+dx,y,w,h]; nx=dx/k; pin=y>y0+.5*k; ld=s[1]+7*k>y+h+.5*k; } else { slot='hidden'; rect=[x,y0,w,h]; why='free'; }
     } else {
       let freeFail=true;   // hidden reason: 'free' unless some free-area-clean rect was blocked by another label or obstacle
-      const strictOk=(sl,r,d)=>LBL_RANK[sl]>=pr||(free(r,LABEL_HYS)&&Math.abs(d)<=lim0-LABEL_HYS*k);   // a better slot than the current one needs 12 px to spare
+      const strictOk=(sl,r,d)=>LBL_RANK[sl]>=pr||(free(r,LABEL_HYS)&&Math.abs(d)<=Math.max(0,lim0-LABEL_HYS*k));   // a better slot than the current one needs 12 px to spare
       const aH=anchorFree(s,LBL_RANK.home<pr?LABEL_HYS:0), aL=anchorFree(s,LBL_RANK.lift<pr?LABEL_HYS:0);   // home and lift also need the anchor in the free area
       const bump=bx=>{ let y=y0, usedHard=false; for(let n=0;n<6;n++){ const hp=placedHit(bx,y,w,h,3*k), hh=hardHit(bx,y,w,h,0,b.id); if(!hp&&!hh) break; let ny=1e9; if(hp) ny=hp[1]-h-4*k; if(hh){ usedHard=true; ny=Math.min(ny,hh.r[1]-h-2*k); } y=ny; } return {y,usedHard}; };
       if(aH) for(const d of nudges(x,y0,w,h,lim0)){ const r=[x+d,y0,w,h]; if(!leadFree(y0)||!free(r)) continue; freeFail=false; if(clear(x+d,y0,hy,true)&&strictOk('home',r,d)){ slot='home'; rect=r; nx=d/k; break; } }
