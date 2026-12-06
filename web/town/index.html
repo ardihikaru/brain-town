@@ -1184,11 +1184,11 @@ const AIL={ ai:{x:30.9,c:'#1a8fa6',sign:'AI', ink:'#fff',carry:'chip'},
             stt:{x:31.6,c:'#d08a2e',sign:'STT',ink:INK, carry:'wave'},
             tts:{x:32.3,c:'#b0568a',sign:'TTS',ink:'#fff',carry:'note'} };
 const AIK=['ai','stt','tts'], AIFIN={ai:31.16,stt:31.71,tts:32.26};   // fin centres on the tower's +y face
-const AI_TAGZ={ai:1.55,stt:2.4,tts:1.55}, AI_DX=.15, AI_WIN_Y=4.78, AI_LINE_Y0=5.05, AI_LINE_DY=.26, AI_BADGE_Y=6.62, AI_SPAWN_Y=7.25, AI_GAP_DX=.33, AI_PORTAL_Y=4.34, AI_SPEED=1.5;
+const AI_TAGZ={ai:1.55,stt:2.4,tts:1.55}, AI_DX=.15, AI_WIN_Y=4.78, AI_LINE_Y0=5.05, AI_LINE_DY=.26, AI_BADGE_Y={ai:7.05,stt:7.45,tts:7.05}, AI_SPAWN_Y=7.25, AI_GAP_DX=.33, AI_PORTAL_Y=4.34, AI_SPEED=1.5;
 const AI_STALE=30*60e3, AI_STALE_STREAM=120*60e3, AI_SVC={ai:'AI',stt:'STT',tts:'TTS'};
 const AIDONE=new Set();   // 'service:request' that finished; a late or replayed start for them is ignored (cap 2000)
 const AIQ={live:false,hydrated:false,any:false,hourPlus:false,hl:false,seq:0,t:0,pulse:0,pruneAt:0,last:null,logAt:0,logSkip:0,logTimer:0,hc:null,hcAt:0,
-  lanes:{ai:{reqs:[]},stt:{reqs:[]},tts:{reqs:[]}}, inflight:new Map(), fin:[], out:[], sparks:[], tags:[], blink:{ai:-9,stt:-9,tts:-9}};
+  lanes:{ai:{reqs:[]},stt:{reqs:[]},tts:{reqs:[]}}, inflight:new Map(), fin:[], out:[], sparks:[], tags:[], blink:{ai:-9,stt:-9,tts:-9}, dirty:new Set()};
 const laneBusy=l=>AIQ.lanes[l].reqs.length>0;
 const aiTotal=()=>AIK.reduce((n,l)=>n+AIQ.lanes[l].reqs.length,0);
 patches.push([30.35,4.3,2.6,3.0,'#e6eef0']);   // plaza paving
@@ -1266,21 +1266,31 @@ function drawAiPlaza(){ const ca=calm(), nt=night>.35;
   const fs=AI_FONT(); ctx.font=`600 ${fs}px "IBM Plex Mono"`; ctx.textAlign='center';
   for(const tg of AIQ.tags){ if(cam.z<.85) break; const age=AIQ.t-tg.t0, q=P(tg.x,4.5,AI_TAGZ[tg.key]), w=ctx.measureText(tg.text).width+6, h=fs+3; ctx.globalAlpha=ca?1:Math.max(0,Math.min(1,(1.6-age)/.4));
     ctx.fillStyle='#fff'; ctx.fillRect(q[0]-w/2,q[1]-h/2,w,h); ctx.lineWidth=1; ctx.strokeRect(q[0]-w/2,q[1]-h/2,w,h); ctx.fillStyle=INK; ctx.fillText(tg.text,q[0],q[1]+fs*.34); ctx.globalAlpha=1; }
-  for(const l of AIK){ const ov=AIQ.lanes[l].reqs.length-8; if(ov<=0) continue; const txt=ov>999?`+${Math.floor(ov/1000)}k`:`+${ov}`, w=ctx.measureText(txt).width+fs*.5+7, h=fs+3, q=P(AIL[l].x,AI_BADGE_Y,.15), x=q[0]-w/2, y=q[1]-h/2;
-    ctx.fillStyle='#fff'; ctx.fillRect(x,y,w,h); ctx.fillStyle=AIL[l].c; ctx.fillRect(x,y,3,h); ctx.lineWidth=1; ctx.strokeRect(x,y,w,h); ctx.fillStyle=INK; ctx.fillText(txt,x+3+(w-3)/2,y+h-fs*.28-1); } }
+}
+/* "+n" badges are drawn after every scene object (called from render): buildings in front of the plaza (Facebook, TikTok) sort after the plaza and would otherwise hide them */
+function drawAiBadges(){
+  // fixed size, no motion, hidden when zoomed far out (the counts stay on the building card)
+  if(cam.z>=.8){ ctx.font='600 8px "IBM Plex Mono"'; ctx.textAlign='center';
+    for(const l of AIK){ const b=aiBadgeBox(l); if(!b) continue;
+      ctx.fillStyle='#fff'; ctx.fillRect(b.x,b.y,b.w,b.h); ctx.fillStyle=AIL[l].c; ctx.fillRect(b.x,b.y,3,b.h); ctx.lineWidth=1; ctx.strokeStyle=INK; ctx.strokeRect(b.x,b.y,b.w,b.h); ctx.fillStyle=INK; ctx.fillText(b.txt,b.x+3+(b.w-3)/2,b.y+b.h/2+8*.34); } }
+}
+/* badge box in the same pre-camera space as P(); null when the lane has no overflow. Text width is measured at the fixed 8 px badge font. */
+function aiBadgeBox(l){ const ov=AIQ.lanes[l].reqs.length-8; if(ov<=0) return null;
+  const txt=ov>=100?'99+':'+'+ov; ctx.save(); ctx.font='600 8px "IBM Plex Mono"'; const tw=ctx.measureText(txt).width; ctx.restore();
+  const w=tw+9, h=11, q=P(AIL[l].x,AI_BADGE_Y[l],.15); return {txt,w,h,x:q[0]-w/2,y:q[1]-h/2}; }
 
 /* ---- the queue ---- */
 function aiCapOut(){ while(AIQ.out.length>12) AIQ.out.shift(); }
 function aiFade(f,secs){ if(calm()) return; AIQ.out.push({kind:'fade',lane:f.lane,x:f.x,y:f.y,col:f.col,token:f.token,a:f.a,rate:1/secs,ph:f.ph,moving:false}); aiCapOut(); }
-function aiRemove(rec){ const r=AIQ.lanes[rec.service].reqs, i=r.indexOf(rec); if(i>=0) r.splice(i,1); if(AIQ.inflight.get(rec.key)===rec) AIQ.inflight.delete(rec.key); }
+function aiRemove(rec){ AIQ.dirty.add(rec.service); const r=AIQ.lanes[rec.service].reqs, i=r.indexOf(rec); if(i>=0) r.splice(i,1); if(AIQ.inflight.get(rec.key)===rec) AIQ.inflight.delete(rec.key); }
 function aiDoneKey(k){ AIDONE.add(k); if(AIDONE.size>2000) AIDONE.delete(AIDONE.values().next().value); }
-function aiReset(){ for(const l of AIK) AIQ.lanes[l].reqs.length=0; AIQ.inflight.clear(); AIDONE.clear(); AIQ.fin.length=0; AIQ.out.length=0; AIQ.sparks.length=0; AIQ.tags.length=0; AIQ.last=null; AIQ.any=false; AIQ.hourPlus=false; AIQ.hc=null; AIQ.live=true; AIQ.hydrated=false; }
+function aiReset(){ for(const l of AIK){ AIQ.lanes[l].reqs.length=0; AIQ.dirty.add(l); } AIQ.inflight.clear(); AIDONE.clear(); AIQ.fin.length=0; AIQ.out.length=0; AIQ.sparks.length=0; AIQ.tags.length=0; AIQ.last=null; AIQ.any=false; AIQ.hourPlus=false; AIQ.hc=null; AIQ.live=true; AIQ.hydrated=false; }
 function aiStart(ev,quiet){ const l=ev.service, now=Date.now(); if(!AIL[l]) return; AIQ.any=true;
   const key=ev.id; if(AIQ.inflight.has(key)||AIDONE.has(key)) return;
   const atMs=ev.atMs||now; if(now-atMs>(ev.operation==='stream'?AI_STALE_STREAM:AI_STALE)) return;
   const rec={key,service:l,request:ev.request,operation:ev.operation||'',provider:ev.provider||'',model:ev.model||'',startMs:atMs,atMs,seenMs:ev.replay?0:now,seq:++AIQ.seq,fig:null,snap:!!quiet};
   AIQ.inflight.set(key,rec); while(AIQ.inflight.size>2000){ const o=AIQ.inflight.values().next().value; if(o.fig) aiFade(o.fig,.3); aiRemove(o); }
-  const r=AIQ.lanes[l].reqs; let i=r.length; while(i>0&&(r[i-1].startMs>rec.startMs||(r[i-1].startMs===rec.startMs&&r[i-1].seq>rec.seq))) i--; r.splice(i,0,rec); }
+  const r=AIQ.lanes[l].reqs; let i=r.length; while(i>0&&(r[i-1].startMs>rec.startMs||(r[i-1].startMs===rec.startMs&&r[i-1].seq>rec.seq))) i--; r.splice(i,0,rec); AIQ.dirty.add(l); }
 function aiFinish(ev,quiet){ const l=ev.service, now=Date.now(); if(!AIL[l]) return; AIQ.any=true;
   const key=ev.id; if(AIDONE.has(key)) return; aiDoneKey(key);
   const status=ev.status||'ok', dm=ev.durationMs==null?null:ev.durationMs;
@@ -1290,16 +1300,15 @@ function aiFinish(ev,quiet){ const l=ev.service, now=Date.now(); if(!AIL[l]) ret
   if(quiet) return;
   if(!AIQ.hl){ AIQ.hl=true; highlight('good','The AI Company is serving requests.',31.6,4.6); }
   const ca=calm(), L=AIL[l];
-  if(status==='error') AIQ.blink[l]=AIQ.t;
+  if(status==='error'&&!ca) AIQ.blink[l]=AIQ.t;
   if(status==='ok'&&dm!=null){ AIQ.tags=AIQ.tags.filter(t=>t.key!==l); AIQ.tags.push({key:l,x:L.x,text:aiDur(dm),t0:AIQ.t}); }
   if(ca) return;
   if(!fig){ if(!AIQ.live||AIQ.out.length>=12) return; const win=[0,1].find(w=>!AIQ.lanes[l].reqs.slice(0,2).some(r=>r.fig&&r.fig.win===w)); if(win==null) return; fig={lane:l,x:L.x+(win?AI_DX:-AI_DX),y:AI_WIN_Y,a:0,ph:0,win,col:L.c,token:true,pre:true}; }
   const side=fig.win===0?-1:1, gx=L.x+side*AI_GAP_DX, path=status==='ok'?[[gx,AI_WIN_Y],[gx,AI_PORTAL_Y]]:[[gx,AI_WIN_Y],[gx,AI_SPAWN_Y]];
   AIQ.out.push({kind:'exit',lane:l,x:fig.x,y:fig.y,a:fig.a,ph:fig.ph||0,moving:true,pre:!!fig.pre,status,path,pi:0,col:status==='ok'?fig.col:mix(L.c,'#9aa3ad',.6),token:status!=='error'});
   aiCapOut(); }
-function aiTick(dt){ AIQ.t+=dt; const ca=calm();
-  if(AIQ.pulse>0) AIQ.pulse-=dt;
-  for(const l of AIK){ const L=AIL[l], reqs=AIQ.lanes[l].reqs, used=[false,false];
+/* one lane's people: desks, line, overflow. snap = place everything at its final spot (paused / reduced motion). */
+function aiLane(l,dt,snap){ const L=AIL[l], reqs=AIQ.lanes[l].reqs, used=[false,false], ca=snap;
     for(let i=0;i<Math.min(2,reqs.length);i++){ const f=reqs[i].fig; if(f&&f.win>=0) used[f.win]=true; }
     for(let i=0;i<reqs.length;i++){ const rec=reqs[i];
       if(i>=8){ if(rec.fig){ aiFade(rec.fig,.3); rec.fig=null; } continue; }
@@ -1314,6 +1323,9 @@ function aiTick(dt){ AIQ.t+=dt; const ca=calm();
       if(f.a<1) f.a=Math.min(1,f.a+dt/.2);
       const dx=tx-f.x, dy=ty-f.y, d=Math.hypot(dx,dy), st=AI_SPEED*dt;
       if(d<=st+1e-6){ f.x=tx; f.y=ty; f.moving=false; f.fresh=false; } else { f.x+=dx/d*st; f.y+=dy/d*st; f.moving=true; f.ph+=dt*14; } } }
+function aiTick(dt){ AIQ.t+=dt; const ca=calm();
+  if(AIQ.pulse>0) AIQ.pulse-=dt;
+  for(const l of AIK) aiLane(l,dt,ca);
   for(let i=AIQ.out.length-1;i>=0;i--){ const o=AIQ.out[i];
     if(ca){ AIQ.out.splice(i,1); continue; }
     if(o.kind==='fade'){ o.a-=dt*o.rate; if(o.a<=0) AIQ.out.splice(i,1); continue; }
@@ -1325,7 +1337,12 @@ function aiTick(dt){ AIQ.t+=dt; const ca=calm();
     else if(o.pi>0&&o.y>6.6) o.a=Math.max(0,1-(o.y-6.6)/(AI_SPAWN_Y-6.6)); }
   for(let i=AIQ.sparks.length-1;i>=0;i--){ const sp=AIQ.sparks[i]; sp.t+=dt; if(sp.t>=.9){ AIQ.sparks.splice(i,1); AIQ.pulse=.4; } }
   for(let i=AIQ.tags.length-1;i>=0;i--) if(AIQ.t-AIQ.tags[i].t0>1.6) AIQ.tags.splice(i,1);
-  const pn=performance.now(); if(pn>AIQ.pruneAt){ AIQ.pruneAt=pn+10000; aiPrune(); } }
+  aiPruneCheck(); AIQ.dirty.clear(); }
+function aiPruneCheck(){ const pn=performance.now(); if(pn>AIQ.pruneAt){ AIQ.pruneAt=pn+10000; aiPrune(); } }
+/* paused: the plaza clock does not advance; an event that changes a lane puts that lane at its final layout at once, other lanes stay frozen */
+function aiSettle(){ aiPruneCheck(); if(!AIQ.dirty.size) return;
+  for(const l of AIK) if(AIQ.dirty.has(l)){ aiLane(l,0,true); for(let i=AIQ.out.length-1;i>=0;i--) if(AIQ.out[i].lane===l) AIQ.out.splice(i,1); }
+  AIQ.dirty.clear(); }
 function aiPrune(){ const now=Date.now();
   for(const rec of [...AIQ.inflight.values()]){ if(now-Math.max(rec.atMs,rec.seenMs)>(rec.operation==='stream'?AI_STALE_STREAM:AI_STALE)){ if(rec.fig) aiFade(rec.fig,.4); aiRemove(rec); } }
   if(AIQ.fin.length&&AIQ.fin[0].ms<now-36e5) AIQ.fin=AIQ.fin.filter(x=>x.ms>=now-36e5); AIQ.hc=null; }
@@ -1341,9 +1358,13 @@ function aiLogGate(){ const now=Date.now();
   if(now-AIQ.logAt>=2000&&!AIQ.logTimer){ AIQ.logAt=now; return true; }
   AIQ.logSkip++; if(!AIQ.logTimer) AIQ.logTimer=setTimeout(()=>{ AIQ.logTimer=0; const n=AIQ.logSkip; AIQ.logSkip=0; if(!n) return; AIQ.logAt=Date.now(); pendingLog.push([tzHM(Date.now()),{type:'ai.request.finished',summary:true,n}]); },Math.max(0,AIQ.logAt+2000-now));
   return false; }
-function aiSnapshot(){ const lanes={}; let drawn=AIQ.out.length;
-  for(const l of AIK){ const r=AIQ.lanes[l].reqs, n=r.length; drawn+=r.slice(0,8).filter(x=>x.fig).length; lanes[l]={inProgress:n,atDesk:Math.min(n,2),inLine:Math.min(Math.max(n-2,0),6),overflow:Math.max(n-8,0),requests:r.slice(0,20).map(x=>x.request)}; }
-  return {source:AIQ.live?'live':'sample',hydrated:AIQ.hydrated,drawn,lanes,lastHour:{...aiHour()},last:AIQ.last?{...AIQ.last}:null}; }
+function aiSnapshot(){ const lanes={}; let drawn=AIQ.out.length, c=P(cam.x,cam.y), r3=v=>Math.round(v*1000)/1000;
+  for(const l of AIK){ const r=AIQ.lanes[l].reqs, n=r.length; drawn+=r.slice(0,8).filter(x=>x.fig).length;
+    const figs=[]; r.slice(0,8).forEach((x,i)=>{ const f=x.fig; if(f) figs.push({i,x:r3(f.x),y:r3(f.y),a:r3(f.a),moving:!!f.moving,win:f.win}); });
+    const bb=aiBadgeBox(l), vis=!!bb&&cam.z>=.8, rect=vis?[r3((bb.x-c[0])*cam.z+W/2),r3((bb.y-c[1])*cam.z+H/2),r3(bb.w*cam.z),r3(bb.h*cam.z)]:null;
+    lanes[l]={inProgress:n,atDesk:Math.min(n,2),inLine:Math.min(Math.max(n-2,0),6),overflow:Math.max(n-8,0),requests:r.slice(0,20).map(x=>x.request),figs,badge:{text:bb?bb.txt:null,visible:vis,rect}}; }
+  return {source:AIQ.live?'live':'sample',hydrated:AIQ.hydrated,drawn,lanes,lastHour:{...aiHour()},last:AIQ.last?{...AIQ.last}:null,
+    clock:r3(AIQ.t),paused,speed,calm:calm(),out:AIQ.out.length,sparks:AIQ.sparks.length,tags:AIQ.tags.map(t=>({lane:t.key,text:t.text}))}; }
 S(10.5+6.5,()=>{ box(10,6,1.1,1,0,.12,pal('#e8e6df'),LIGHT); box(10.15,6.15,.8,.7,.12,.55,pal(K.jp.wall),LIGHT); gable(10.15,6.15,.8,.7,.67,.4,pal(K.jp.roof),.2,'x'); });
 gate(10.1,7.9,'y','torii',.9);
 buildings.push({id:'shrine',name:'Abandoned Shrine',district:'Countryside',k:'jp',x:10,y:6,w:1.1,d:1,h:1.2,cx:10.5,cy:6.5,desc:'Nobody has tended it for years.'});
@@ -3210,9 +3231,9 @@ function drawStreets(){ const R=(x0,y0,x1,y1,f,lw=0)=>poly([[x0,y0],[x1,y0],[x1,
       for(let k=0;k<5;k++){ const a=.13+k*.16; if(dx) R(x+(dx>0?1:0)-.1,y+a,x+(dx>0?1:0)+.1,y+a+.09,'#fbfcfa'); else R(x+a,y+(dy>0?1:0)-.1,x+a+.09,y+(dy>0?1:0)+.1,'#fbfcfa'); }
       if(sig){ const o=.19; if(dx>0) seg([x+1+o,y+.5],[x+1+o,y+.92],HEAVY*1.3,'#fbfcfa'); if(dx<0) seg([x-o,y+.08],[x-o,y+.5],HEAVY*1.3,'#fbfcfa'); if(dy>0) seg([x+.08,y+1+o],[x+.5,y+1+o],HEAVY*1.3,'#fbfcfa'); if(dy<0) seg([x+.5,y-o],[x+.92,y-o],HEAVY*1.3,'#fbfcfa'); } } } }
 function aiPlazaUnder(x,y,w,h){ const hit=q=>q[0]>x-6&&q[0]<x+w+6&&q[1]>y+2&&q[1]<y+h+17;
-  const c=[P(30.55,4.42,.9),P(32.65,4.42,.9),P(30.55,6.8,0),P(32.65,6.8,0)], x0=Math.min(...c.map(q=>q[0])), x1=Math.max(...c.map(q=>q[0])), y0=Math.min(...c.map(q=>q[1])), y1=Math.max(...c.map(q=>q[1]));
+  const c=[P(30.55,4.42,.9),P(32.65,4.42,.9),P(30.55,7.6,0),P(32.65,7.6,0)], x0=Math.min(...c.map(q=>q[0])), x1=Math.max(...c.map(q=>q[0])), y0=Math.min(...c.map(q=>q[1])), y1=Math.max(...c.map(q=>q[1]));
   if(x+w+6<x0||x-6>x1||y+h+17<y0||y+2>y1) return false;
-  for(const l of AIK){ const r=AIQ.lanes[l].reqs, n=r.length; for(let i=0;i<Math.min(8,n);i++){ const f=r[i].fig; if(f&&hit(P(f.x,f.y,0))) return true; } if(n>8&&hit(P(AIL[l].x,AI_BADGE_Y,.15))) return true; }
+  for(const l of AIK){ const r=AIQ.lanes[l].reqs, n=r.length; for(let i=0;i<Math.min(8,n);i++){ const f=r[i].fig; if(f&&hit(P(f.x,f.y,0))) return true; } if(n>8&&cam.z>=.8&&hit(P(AIL[l].x,AI_BADGE_Y[l],.15))) return true; }
   for(const o of AIQ.out) if(hit(P(o.x,o.y,0))) return true; return false; }
 function layoutLabels(){ const k=1/cam.z, placed=[], L=buildings.filter(b=>{ b._lr=null; return b.label&&(b.major||cam.z>=.85); }).sort((a,b)=>(b.major?1:0)-(a.major?1:0));
   for(const b of L){ const z=(b.labelZ||b.h||2)+.55, s=P(b.lx||b.cx,b.ly||b.cy,z), h=16*k; let nm=b.dyn?b.dyn():b.name; const bz=b.busy&&b.busy(), rc=b.rec&&b.rec(), jb=typeof b.job==='function'&&b.job();
@@ -3252,6 +3273,7 @@ function render(){
   const list=statics.slice(); for(const a of agents) if(!a.hidden) list.push({key:a.top?1e4:a.x+a.y+(a.lx||0)+(a.ly||0)+.01,a});
   list.sort((p,q)=>p.key-q.key);
   for(const it of list){ if(it.a) drawAgent(it.a); else if(it.fx) drawFx(it); else it.draw(); }
+  drawAiBadges();
   { const mh=tod*24; if(mh>5&&mh<8.2){ const al=Math.min(1,(mh-5)*1.5,(8.2-mh)*.9)*.5; ctx.fillStyle='#fbfcfa'; for(let i=0;i<9;i++){ const q=P(37.5+((i*2.3+T*.05)%8.5),40.3+((i*1.9)%4.6),.2), r=P(6.5+((i*1.7+T*.04)%6),38.3+((i*1.3)%5),.2); for(const m of [q,r]){ ctx.globalAlpha=al*(.6+.3*Math.sin(T*.5+i)); ctx.beginPath(); ctx.ellipse(m[0],m[1],30,7,0,0,7); ctx.fill(); } } ctx.globalAlpha=1; } }
   { const tn=tintNow(); if(tn[3]>.004){ ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0); ctx.fillStyle=`rgba(${tn[0]|0},${tn[1]|0},${tn[2]|0},${tn[3]})`; ctx.fillRect(0,0,W,H); ctx.restore(); } }
   if(night>.05){ ctx.save(); ctx.globalCompositeOperation='lighter'; for(const [x,y,z,r,c,on] of GLOW){ if(on&&!on()) continue; const q=P(x,y,z), g=ctx.createRadialGradient(q[0],q[1],0,q[0],q[1],r); g.addColorStop(0,c); g.addColorStop(1,'rgba(0,0,0,0)'); ctx.globalAlpha=night*.55; ctx.fillStyle=g; ctx.beginPath(); ctx.arc(q[0],q[1],r,0,7); ctx.fill(); }
@@ -3301,7 +3323,7 @@ if(!SIM_ONLY){ connectLive('/events',startDemo); fetchTown(); setTimeout(()=>{ V
 else VAL.snapDone=true;
 clockTick();                                        // the wall-clock chip and the simulator's slot release start here
 let last=performance.now(), uiT=0;
-function frame(now){ const real=Math.max(0,Math.min(.05,(now-last)/1000)); last=now; if(!paused){ const steps=speed; for(let i=0;i<steps;i++) update(real); } aiTick(real);
+function frame(now){ const real=Math.max(0,Math.min(.05,(now-last)/1000)); last=now; if(!paused){ const steps=speed; for(let i=0;i<steps;i++){ update(real); aiTick(real); } } else aiSettle();
   render(); if(detail&&detail.tab==='people') drawScene(paused?0:real*speed); uiT+=real; hlTick(real); if(uiT>.25){ uiT=0; flushLog(); paintStats(); pruneVideo(); renderDetail(); } requestAnimationFrame(frame); }
 requestAnimationFrame(frame);
 </script>
