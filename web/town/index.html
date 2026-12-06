@@ -1185,6 +1185,26 @@ const AIL={ ai:{x:30.9,c:'#1a8fa6',sign:'AI', ink:'#fff',carry:'chip'},
             tts:{x:32.3,c:'#b0568a',sign:'TTS',ink:'#fff',carry:'note'} };
 const AIK=['ai','stt','tts'], AIFIN={ai:31.16,stt:31.71,tts:32.26};   // fin centres on the tower's +y face
 const AI_TAGZ={ai:1.55,stt:2.4,tts:1.55}, AI_DX=.15, AI_WIN_Y=4.78, AI_LINE_Y0=5.0, AI_LINE_DY=.2, AI_LINE_TAIL=AI_LINE_Y0+5*AI_LINE_DY, AI_BADGE_Y={ai:AI_LINE_TAIL+.7,stt:AI_LINE_TAIL+1.15,tts:AI_LINE_TAIL+.7}, AI_SPAWN_Y=7.25, AI_GAP_DX=.33, AI_PORTAL_Y=4.34, AI_SPEED=1.5;
+/* ---- label placement: ONE system, two kinds of obstacle ----
+   Hard obstacles (LABEL_HARD, P-space, built once): a label moves away and must never intersect one (own building excepted).
+   Soft obstacles (labelSoftHit): the label keeps its place and fades to LABEL_YIELD_A. Rects are [x,y,w,h]; minZ is the zoom from which the thing is drawn. */
+const LABEL_YIELD_A=.3, LABEL_TAU=.04, LABEL_HARD=[]; let LABEL_HARD_U=[0,0,0,0], LABEL_PLAZA_SOFT=[0,0,0,0];
+function buildLabelObstacles(){
+  LABEL_HARD.length=0; ctx.save(); ctx.font='600 8px "IBM Plex Mono"'; const tagW=ctx.measureText('00.0 min').width+6, badgeW=ctx.measureText('99+').width+9; ctx.restore();
+  const box=pts=>{ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(const q of pts){ x0=Math.min(x0,q[0]); x1=Math.max(x1,q[0]); y0=Math.min(y0,q[1]); y1=Math.max(y1,q[1]); } return [x0,y0,x1-x0,y1-y0]; };
+  const add=(id,minZ,r)=>LABEL_HARD.push({id,owner:'ai',minZ,r});
+  for(const l of AIK){ const x=AIL[l].x, pts=[];
+    for(const dx of [-.3,.3]) for(const dy of [4.42,4.58]) for(const z of [0,.4]) pts.push(P(x+dx,dy,z));     // the desk
+    for(const dx of [-.2,.2]) for(const dy of [4.48,4.52]) for(const z of [.62,.84]) pts.push(P(x+dx,dy,z));  // its sign
+    for(const sd of [-1,1]){ const q=P(x+sd*AI_DX,4.75,.78); pts.push([q[0]-4,q[1]-4],[q[0]+4,q[1]+4]); }       // thinking dots
+    add('ai-desk-'+l,0,box(pts)); }
+  for(const l of AIK){ const x=AIL[l].x, spots=[[x-AI_DX,AI_WIN_Y],[x+AI_DX,AI_WIN_Y]]; for(let i=0;i<6;i++) spots.push([x,AI_LINE_Y0+i*AI_LINE_DY]);
+    spots.forEach((p,i)=>{ const q=P(p[0],p[1],0); add(`ai-slot-${l}-${i}`,0,[q[0]-5,q[1]-15,10,17]); }); }   // reserved whether occupied or not
+  for(const l of AIK){ const q=P(AIL[l].x,AI_BADGE_Y[l],.15); add('ai-badge-'+l,.8,[q[0]-badgeW/2,q[1]-5.5,badgeW,11]); }
+  for(const l of AIK){ const q=P(AIL[l].x,4.5,AI_TAGZ[l]); add('ai-tag-'+l,.85,[q[0]-tagW/2,q[1]-5.5,tagW,11]); }
+  { let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(const o of LABEL_HARD){ const r=o.r; x0=Math.min(x0,r[0]); y0=Math.min(y0,r[1]); x1=Math.max(x1,r[0]+r[2]); y1=Math.max(y1,r[1]+r[3]); } LABEL_HARD_U=[x0,y0,x1-x0,y1-y0]; }
+  const c=[P(30.55,4.42,.9),P(32.65,4.42,.9),P(30.55,7.6,0),P(32.65,7.6,0)]; LABEL_PLAZA_SOFT=[Math.min(...c.map(q=>q[0])),Math.min(...c.map(q=>q[1])),Math.max(...c.map(q=>q[0])),Math.max(...c.map(q=>q[1]))]; }
+buildLabelObstacles(); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(buildLabelObstacles);   // measured text widths: once now, once when the webfont is in
 const AI_STALE=30*60e3, AI_STALE_STREAM=120*60e3, AI_SVC={ai:'AI',stt:'STT',tts:'TTS'};
 const AIDONE=new Set();   // 'service:request' that finished; a late or replayed start for them is ignored (cap 2000)
 const AIQ={live:false,hydrated:false,any:false,hourPlus:false,hl:false,seq:0,t:0,pulse:0,pruneAt:0,last:null,logAt:0,logSkip:0,logTimer:0,hc:null,hcAt:0,
@@ -1199,6 +1219,7 @@ buildings.push({id:'ai',name:'AI Company',label:true,major:true,district:'AI Pla
   desc:'The tallest building in town. Each person in the plaza is one request to my AI services, in three lanes: AI (chat and vision), STT (speech to text) and TTS (text to speech). Two desks per lane serve requests and the rest line up. Done requests walk into the tower; the ones that did not finish walk back out. Only the kind of request and how long it took reach the town, never its content.',
   live:()=>{ if(!AIQ.any) return 'No AI requests yet'; const c=AIQ.lanes, h=aiHour(), bad=h.error+h.rejected;
     return `AI ${c.ai.reqs.length} · STT ${c.stt.reqs.length} · TTS ${c.tts.reqs.length} in progress · ${h.ok}${AIQ.hourPlus?'+':''} done in the last hour`+(bad?` · ${bad} not completed`:''); }});
+const AI_B=buildings.find(b=>b.id==='ai');
 S(34.35,()=>drawAiTower());
 S(36.2,()=>drawAiPlaza());
 
@@ -1358,6 +1379,13 @@ function aiLogGate(){ const now=Date.now();
   if(now-AIQ.logAt>=2000&&!AIQ.logTimer){ AIQ.logAt=now; return true; }
   AIQ.logSkip++; if(!AIQ.logTimer) AIQ.logTimer=setTimeout(()=>{ AIQ.logTimer=0; const n=AIQ.logSkip; AIQ.logSkip=0; if(!n) return; AIQ.logAt=Date.now(); pendingLog.push([tzHM(Date.now()),{type:'ai.request.finished',summary:true,n}]); },Math.max(0,AIQ.logAt+2000-now));
   return false; }
+/* test hook: every placed label and hard obstacle in screen CSS px (same conversion as the badge rect); ids only, no label text */
+function labelSnapshot(){ const c=P(cam.x,cam.y), k=1/cam.z, r3=v=>Math.round(v*1000)/1000, sc=r=>[r3((r[0]-c[0])*cam.z+W/2),r3((r[1]-c[1])*cam.z+H/2),r3(r[2]*cam.z),r3(r[3]*cam.z)];
+  let settled=true; const labels=[];
+  for(const b of buildings){ if(!b._lr) continue; const tg=b._tg??1; if(Math.abs((b._al??1)-tg)>=.01||b._sw) settled=false; const [x,y,w,h]=b._lr, s=b._ls;
+    labels.push({id:b.id,major:!!b.major,slot:b._slot,alpha:r3((b._al??1)*fxAlpha(b.fxs)),target:r3(tg),hit:b._slot!=='hidden'&&b._al>=.1,rect:sc(b._lr),
+      leader:b._ld&&b._slot!=='hidden'?sc([s[0]-.5*k,y+h,k,s[1]+7*k+1.6*k-(y+h)]):null}); }
+  return {zoom:r3(cam.z),settled,labels,obstacles:LABEL_HARD.map(o=>({id:o.id,owner:o.owner,active:cam.z>=o.minZ,rect:sc(o.r)}))}; }
 function aiSnapshot(){ const lanes={}; let drawn=AIQ.out.length, c=P(cam.x,cam.y), r3=v=>Math.round(v*1000)/1000;
   for(const l of AIK){ const r=AIQ.lanes[l].reqs, n=r.length; drawn+=r.slice(0,8).filter(x=>x.fig).length;
     const figs=[]; r.slice(0,8).forEach((x,i)=>{ const f=x.fig; if(f) figs.push({i,x:r3(f.x),y:r3(f.y),a:r3(f.a),moving:!!f.moving,win:f.win}); });
@@ -2275,7 +2303,7 @@ function ghSnapshot(){ const o={video:videoSnapshot(),ai:aiSnapshot(),orgs:{},ha
     for(const p of org.products){ if(!p.bound) continue; const g=p.gh; o.halls[org.id+'/'+p.repo]={repo:g.name||p.repo,visual:p.visual?p.visual.number:null,lanterns:g.lan.filter(x=>!x.die).length,banners:g.ban.filter(x=>!x.die).length,carts:g.carts.map(c=>({run:c.run,status:c.st})),stamp:g.stamp?(g.stamp.ok?'approved':'changes'):null}; } }
   for(const [n,ow] of OWN) o.valley.owners[n]={type:ow.hidden?'':ow.type,host:ow.hosts.has('gitlab')?(ow.hosts.has('github')?'both':'gitlab'):'github',hidden:ow.hidden,placed:ow.plot!=null&&orgBy[n]===PLOTS[ow.plot],gate:ow.plot!=null&&orgBy[n]===PLOTS[ow.plot]?ow.plot:null,halls:[...ow.halls],over:Math.max(0,ow.repos.size-ow.halls.length)};
   return o; }
-window.brainTown={ connect(url){ return connectLive(url); }, emit:ev=>deliver({live:true,...ev}), config:CONFIG, fromPublic, snapshot:ghSnapshot, aiSnapshot,
+window.brainTown={ connect(url){ return connectLive(url); }, emit:ev=>deliver({live:true,...ev}), config:CONFIG, fromPublic, snapshot:ghSnapshot, aiSnapshot, labels:labelSnapshot,
   /* test hook: open a building detail (e.g. 'qa') and optionally a view tab (e.g. 'board') */
   openDetail(id,view,sub){ const kd=KIND[id]; if(!kd) return false; openDetail(id,sub,kd.views.some(v=>v[0]===view)?view:undefined); return true; } };
 
@@ -2449,7 +2477,10 @@ headBtn.onclick=()=>setHead(!headEl.classList.contains('min'));
 try{ if(localStorage.getItem('bt-head')==='1') setHead(true); }catch(_){}
 $('card-x').onclick=()=>{ sel=null; $('card').classList.remove('on'); };
 function hit(mx,my){ const [wx,wy]=toWorld(mx,my); let best=null,bk=-9;
-  for(const b of buildings){ const r=b._lr; if(r&&wx>=r[0]&&wx<=r[0]+r[2]&&wy>=r[1]&&wy<=r[1]+r[3]&&(b.desc||b.detail)) return b; }
+  for(const b of buildings){ const r=b._lr; if(r&&b._slot!=='hidden'&&b._al>=.1&&wx>=r[0]&&wx<=r[0]+r[2]&&wy>=r[1]&&wy<=r[1]+r[3]&&(b.desc||b.detail)) return b; }
+  { const pad=2/cam.z, U=LABEL_HARD_U;   // AI hard obstacles beat building boxes (the union is only a pre-check, never the hit area)
+    if(wx>=U[0]-pad&&wx<=U[0]+U[2]+pad&&wy>=U[1]-pad&&wy<=U[1]+U[3]+pad)
+      for(const o of LABEL_HARD){ if(cam.z<o.minZ) continue; const r=o.r; if(wx>=r[0]-pad&&wx<=r[0]+r[2]+pad&&wy>=r[1]-pad&&wy<=r[1]+r[3]+pad) return AI_B; } }
   for(const b of buildings){ if(b.nohit) continue; let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const dx of [0,b.w]) for(const dy of [0,b.d]) for(const z of [0,b.h||1.5]){ const s=P(b.x+dx,b.y+dy,z); x0=Math.min(x0,s[0]); x1=Math.max(x1,s[0]); y0=Math.min(y0,s[1]); y1=Math.max(y1,s[1]); }
     if(wx>=x0&&wx<=x1&&wy>=y0&&wy<=y1){ const k=b.hitKey??(b.cx+b.cy); if(k>bk){bk=k;best=b;} } } return best; }
 
@@ -3230,25 +3261,47 @@ function drawStreets(){ const R=(x0,y0,x1,y1,f,lw=0)=>poly([[x0,y0],[x1,y0],[x1,
   for(const [x,y] of crossings){ for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ if(!isRoad(x+dx,y+dy)) continue; const sig=SIG.has(y*N+x);
       for(let k=0;k<5;k++){ const a=.13+k*.16; if(dx) R(x+(dx>0?1:0)-.1,y+a,x+(dx>0?1:0)+.1,y+a+.09,'#fbfcfa'); else R(x+a,y+(dy>0?1:0)-.1,x+a+.09,y+(dy>0?1:0)+.1,'#fbfcfa'); }
       if(sig){ const o=.19; if(dx>0) seg([x+1+o,y+.5],[x+1+o,y+.92],HEAVY*1.3,'#fbfcfa'); if(dx<0) seg([x-o,y+.08],[x-o,y+.5],HEAVY*1.3,'#fbfcfa'); if(dy>0) seg([x+.08,y+1+o],[x+.5,y+1+o],HEAVY*1.3,'#fbfcfa'); if(dy<0) seg([x+.5,y-o],[x+.92,y-o],HEAVY*1.3,'#fbfcfa'); } } } }
-function aiPlazaUnder(x,y,w,h){ const hit=q=>q[0]>x-6&&q[0]<x+w+6&&q[1]>y+2&&q[1]<y+h+17;
-  const c=[P(30.55,4.42,.9),P(32.65,4.42,.9),P(30.55,7.6,0),P(32.65,7.6,0)], x0=Math.min(...c.map(q=>q[0])), x1=Math.max(...c.map(q=>q[0])), y0=Math.min(...c.map(q=>q[1])), y1=Math.max(...c.map(q=>q[1]));
-  if(x+w+6<x0||x-6>x1||y+h+17<y0||y+2>y1) return false;
-  for(const l of AIK){ const r=AIQ.lanes[l].reqs, n=r.length; for(let i=0;i<Math.min(8,n);i++){ const f=r[i].fig; if(f&&hit(P(f.x,f.y,0))) return true; } if(n>8&&cam.z>=.8&&hit(P(AIL[l].x,AI_BADGE_Y[l],.15))) return true; }
+/* soft obstacles: things that walk or queue under a label make it yield (alpha), never move it */
+function labelSoftHit(x,y,w,h,b){ const reach=b._ld===false?4:17, hit=q=>q[0]>x-6&&q[0]<x+w+6&&q[1]>y+2&&q[1]<y+h+reach;   // a facade label has no leader, so only walkers right under it count
+  for(const a of agents){ if(a.hidden||a.dead) continue; if(hit(P(a.x+(a.kind==='car'?(a.lx||0):a.ox),a.y+(a.kind==='car'?(a.ly||0):a.oy),0))) return true; }
+  if(b.id==='ai') return false;
+  const u=LABEL_PLAZA_SOFT; if(x+w+6<u[0]||x-6>u[2]||y+h+17<u[1]||y+2>u[3]) return false;
+  for(const l of AIK){ const r=AIQ.lanes[l].reqs; for(let i=0;i<Math.min(8,r.length);i++){ const f=r[i].fig; if(f&&hit(P(f.x,f.y,0))) return true; } }
   for(const o of AIQ.out) if(hit(P(o.x,o.y,0))) return true; return false; }
-function layoutLabels(){ const k=1/cam.z, placed=[], L=buildings.filter(b=>{ b._lr=null; return b.label&&(b.major||cam.z>=.85); }).sort((a,b)=>(b.major?1:0)-(a.major?1:0));
+/* Candidate slots per label, first clear one wins: home (centred above its anchor), lift (bumped up over other labels / hard rects), facade (on its own
+   building, no leader), hidden. A slot change cross-fades (opacity only); pan and queue traffic never change a slot, only zoom and the text width do. */
+function layoutLabels(dt=0){ const k=1/cam.z, placed=[], rm=RMQ.matches, U=LABEL_HARD_U, act=LABEL_HARD.filter(o=>cam.z>=o.minZ), decay=1-Math.exp(-dt/LABEL_TAU);
+  const L=buildings.filter(b=>{ b._lr=null; if(!b.label||!(b.major||cam.z>=.85)){ b._slot=null; return false; } return true; }).sort((a,b)=>(b.major?1:0)-(a.major?1:0));
+  const hardHit=(x,y,w,h,m,own)=>{ if(x-m>=U[0]+U[2]||x+w+m<=U[0]||y-m>=U[1]+U[3]||y+h+m<=U[1]) return null;
+    for(const o of act){ if(o.owner===own) continue; const r=o.r; if(x<r[0]+r[2]+m&&x+w+m>r[0]&&y<r[1]+r[3]+m&&y+h+m>r[1]) return o; } return null; };
+  const placedHit=(x,y,w,h,g)=>placed.find(r=>x<r[0]+r[2]+g&&x+w+g>r[0]&&y<r[1]+r[3]+g&&y+h+g>r[1]);
   for(const b of L){ const z=(b.labelZ||b.h||2)+.55, s=P(b.lx||b.cx,b.ly||b.cy,z), h=16*k; let nm=b.dyn?b.dyn():b.name; const bz=b.busy&&b.busy(), rc=b.rec&&b.rec(), jb=typeof b.job==='function'&&b.job();
     if(b.wreck) nm+=b.wreck.crewT?` · under repair ${Math.min(99,Math.floor((T-b.wreck.crewT)/b.wreck.dur*100))}%`:' · wrecked'; if(bz>0) nm+=` · ${bz} ${b.id==='gen'?'in production':'drafting'}`; else if(b.id==='gen'&&VID.live&&performance.now()-genState.last<6000) nm+=' · ✓ just rendered'; if(rc) nm+=rc.collab?' · ● REC + collab':' · ● REC'; if(jb&&jb.number!=null) nm+=` · #${jb.number} ${jb.done||0}/${jb.total||3}`;
     ctx.font=`${b.major?600:500} ${11*k}px "IBM Plex Sans"`; const nmW=ctx.measureText(nm).width, pl=b.pill?b.pill():null; let w=nmW+10*k; b._nw=nmW; b._lp=pl||null;
     if(pl){ ctx.font=`500 ${8.5*k}px "IBM Plex Mono"`; b._pw=ctx.measureText(pl).width+6*k; w+=6*k+b._pw; }
     const ht=b.host?b.host():null; b._lt=ht||null; if(ht){ ctx.font=`500 ${8.5*k}px "IBM Plex Mono"`; b._hw=ctx.measureText(ht).width; b._lh=b._hw+9*k; w+=6*k+b._lh; }
     const ln=b.lanes?b.lanes():null; b._lc=null; if(ln){ ctx.font=`600 ${8.5*k}px "IBM Plex Mono"`; b._lc=ln.map(c=>{ const tx=`${c.t} ${c.n>999?'999+':c.n}`; return {tx,n:c.n,c:c.c,w:ctx.measureText(tx).width+10*k}; }); w+=6*k+b._lc.reduce((a,c)=>a+c.w,0)+4*k*(b._lc.length-1); }
-    let x=s[0]-w/2, y=s[1]-h;
-    for(let n=0;n<6;n++){ const hit=placed.find(r=>x<r[0]+r[2]+3*k&&x+w+3*k>r[0]&&y<r[1]+r[3]+3*k&&y+h+3*k>r[1]); if(!hit) break; y=hit[1]-h-4*k; }
-    b._lr=[x,y,w,h]; b._ls=s; b._ln=nm; placed.push(b._lr); let under=false; for(const a of agents){ if(a.hidden||a.dead) continue; const q=P(a.x+(a.kind==='car'?(a.lx||0):a.ox),a.y+(a.kind==='car'?(a.ly||0):a.oy),0); if(q[0]>x-6&&q[0]<x+w+6&&q[1]>y+2&&q[1]<y+h+17){ under=true; break; } }
-    if(!under&&b.id!=='ai'&&aiPlazaUnder(x,y,w,h)) under=true;
-    b._al=(b._al??1)+((under?.3:1)-(b._al??1))*.18; }
+    const x=s[0]-w/2, y0=s[1]-h, tail=s[1]+7*k+1.6*k, prev=b._sw?b._want:b._slot, hy=prev&&prev!=='home'?4*k:0;   // hysteresis: leaving home is easy, coming back needs room
+    const clear=(cx,cy,m,lead)=>!placedHit(cx,cy,w,h,3*k+m)&&!hardHit(cx,cy,w,h,m,b.id)&&(!lead||!hardHit(s[0],cy+h,0,tail-(cy+h),m,b.id));
+    let slot, rect, ld=true;
+    if(clear(x,y0,hy,true)){ slot='home'; rect=[x,y0,w,h]; }
+    else { let y=y0, usedHard=false;   // today's bump loop; a bump caused by a hard rect must end clear and stay within 2h, a plain label-over-label bump stays as on main
+      for(let n=0;n<6;n++){ const hp=placedHit(x,y,w,h,3*k), hh=hardHit(x,y,w,h,0,b.id); if(!hp&&!hh) break; let ny=1e9; if(hp) ny=hp[1]-h-4*k; if(hh){ usedHard=true; ny=Math.min(ny,hh.r[1]-h-2*k); } y=ny; }
+      const ok=!hardHit(x,y,w,h,0,b.id)&&!hardHit(s[0],y+h,0,tail-(y+h),0,b.id)&&(!usedHard||(!placedHit(x,y,w,h,3*k)&&y0-y<=2*h));
+      if(ok&&y!==y0){ slot='lift'; rect=[x,y,w,h]; }   // y===y0: home is only inside the hysteresis band, so it is not a lift
+      else { const f=P(b.cx,b.cy,(b.h||2)*.45), fy=f[1]-h/2, fx=f[0]-w/2;
+        if(clear(fx,fy,0,false)){ slot='facade'; rect=[fx,fy,w,h]; ld=false; } else { slot='hidden'; rect=[x,y0,w,h]; } } }
+    if(slot!=='hidden') placed.push(rect);
+    b._ls=s; b._ln=nm; b._want=slot;
+    if(b._slot==null||rm||b._slot===slot){ b._slot=slot; b._cr=rect; b._ld=ld; b._sw=false; } else b._sw=true;   // a slot change keeps drawing the committed rect while it fades out
+    b._lr=b._cr;
+    const tg=b._sw||b._slot==='hidden'?0:(sel===b?1:(labelSoftHit(b._lr[0],b._lr[1],b._lr[2],b._lr[3],b)?LABEL_YIELD_A:1));
+    const snap=b._al==null||(rm&&(b._sw||(b._tg0!==tg&&(tg===0||b._tg0===0))));   // reduced motion snaps slot changes only; soft yields still ease
+    b._tg=tg; b._tg0=tg; b._al=snap?tg:b._al+(tg-b._al)*decay;
+    if(b._sw&&b._al<.03){ b._slot=slot; b._cr=b._lr=rect; b._ld=ld; b._sw=false; } }
   return L; }
-function label(b){ const fa=fxAlpha(b.fxs); if(fa<=.004) return; const k=1/cam.z, [x,y,w,h]=b._lr, s=b._ls; ctx.globalAlpha=(sel===b?1:b._al)*fa; ctx.strokeStyle=INK; ctx.lineWidth=1*k; ctx.beginPath(); ctx.moveTo(s[0],y+h); ctx.lineTo(s[0],s[1]+7*k); ctx.stroke(); ctx.beginPath(); ctx.arc(s[0],s[1]+7*k,1.6*k,0,7); ctx.fillStyle=INK; ctx.fill();
+function label(b){ const fa=fxAlpha(b.fxs); if(fa<=.004||b._al<=.004) return; const k=1/cam.z, [x,y,w,h]=b._lr, s=b._ls; ctx.globalAlpha=b._al*fa; ctx.strokeStyle=INK; ctx.lineWidth=1*k;
+  if(b._ld){ ctx.beginPath(); ctx.moveTo(s[0],y+h); ctx.lineTo(s[0],s[1]+7*k); ctx.stroke(); ctx.beginPath(); ctx.arc(s[0],s[1]+7*k,1.6*k,0,7); ctx.fillStyle=INK; ctx.fill(); }
   ctx.font=`${b.major?600:500} ${11*k}px "IBM Plex Sans"`; ctx.textAlign='center'; ctx.fillStyle=sel===b?INK:'rgba(250,251,247,.96)'; ctx.fillRect(x,y,w,h); ctx.strokeRect(x,y,w,h); ctx.fillStyle=sel===b?'#fff':INK;
   if(b._lp||b._lt||b._lc){ ctx.textAlign='left'; ctx.fillText(b._ln,x+5*k,y+h-4.6*k); let cx=x+5*k+b._nw+6*k;   // owner name, then a type pill and a host tag: shape and word carry the meaning, not colour alone
     if(b._lp){ const px=cx, ph=11*k, py=y+(h-ph)/2, org=b._lp==='org', inv=sel===b, fill=org?(inv?'#fff':INK):(inv?INK:'#fff'), ink=org?(inv?INK:'#fff'):(inv?'#fff':INK);
@@ -3264,7 +3317,7 @@ function label(b){ const fa=fxAlpha(b.fxs); if(fa<=.004) return; const k=1/cam.z
         ctx.fillStyle=inv?'#fff':INK; const ga=ctx.globalAlpha; if(c.n===0) ctx.globalAlpha=ga*.5; ctx.fillText(c.tx,cx+6*k,py+ph-2.6*k); ctx.globalAlpha=ga; cx+=c.w+4*k; } } }
   else ctx.fillText(b._ln,x+w/2,y+h-4.6*k);
   ctx.globalAlpha=1; }
-function render(){
+function render(dt=0){
   if(flyTo){ cam.x+=(flyTo.x-cam.x)*.1; cam.y+=(flyTo.y-cam.y)*.1; cam.z+=(flyTo.z-cam.z)*.1; if(Math.abs(flyTo.x-cam.x)+Math.abs(flyTo.y-cam.y)<.02) flyTo=null; }
   ctx.setTransform(DPR,0,0,DPR,0,0); { const tn=tintNow(), k=tn[3]*2.2; ctx.fillStyle=`rgb(${233+(tn[0]-233)*k|0},${237+(tn[1]-237)*k|0},${232+(tn[2]-232)*k|0})`; ctx.fillRect(0,0,W,H); if(night>.3){ ctx.fillStyle='#fbfcfa'; for(let i=0;i<70;i++){ const sx=(i*97.3+13)%W, sy=(i*57.1+29)%H; ctx.globalAlpha=night*(.35+.5*Math.abs(Math.sin(T*.8+i))); ctx.fillRect(sx,sy,1.6,1.6); } ctx.globalAlpha=1; } }
   const c=P(cam.x,cam.y), shx=shake>0?(Math.random()-.5)*9*shake:0, shy=shake>0?(Math.random()-.5)*9*shake:0; ctx.setTransform(DPR*cam.z,0,0,DPR*cam.z,DPR*(W/2-c[0]*cam.z+shx),DPR*(H/2-c[1]*cam.z+shy));
@@ -3280,9 +3333,10 @@ function render(){
     ctx.globalAlpha=night; for(let i=0;i<16;i++){ const an=T*.4+i*2.4, q=P(23.2+Math.cos(an*.7+i)*(3.9+(i%4)*.5),41.2+Math.sin(an+i*1.3)*(3.8+(i%3)*.5),.3+.25*Math.sin(T*1.3+i)); if(Math.sin(T*2.2+i*1.7)<.1) continue; ctx.fillStyle='rgba(214,255,120,.9)'; ctx.beginPath(); ctx.arc(q[0],q[1],1.3,0,7); ctx.fill(); }
     for(let x=25.3;x<36;x+=.42){ if(Math.abs(x-30.5)<.6) continue; const q=P(x,18.02,.95-.07*Math.sin((x-25.3)/.42*.9)), r=P(x,18.98,.95-.07*Math.sin((x-25.3)/.42*.9)); ctx.fillStyle=['rgba(255,214,107,.95)','rgba(255,140,110,.95)','rgba(140,220,255,.95)'][Math.round(x/.42)%3]; for(const m of [q,r]){ ctx.beginPath(); ctx.arc(m[0],m[1],1.5,0,7); ctx.fill(); } }
     ctx.restore(); }
-  for(const b of layoutLabels()) label(b);
+  for(const b of layoutLabels(dt)) label(b);
   drawCallouts(); }
-function drawCallouts(){ const k=1/cam.z, placed=[]; for(const b of buildings) if(b._lr) placed.push(b._lr);
+function drawCallouts(){ const k=1/cam.z, placed=[]; for(const b of buildings) if(b._lr&&b._slot!=='hidden') placed.push(b._lr);
+  for(const o of LABEL_HARD) if(cam.z>=o.minZ) placed.push([o.r[0],o.r[1],o.r[2],o.r[3],'bottom']);   // hard label obstacles: callouts go above them
   const cr=cv.getBoundingClientRect(); for(const id of ['head','feed','jump','zoom','card']){ const el=$(id); if(!el||!el.offsetWidth) continue; const r=el.getBoundingClientRect(), a=toWorld(r.left-cr.left,r.top-cr.top), b2=toWorld(r.right-cr.left,r.bottom-cr.top); placed.push([a[0],a[1],b2[0]-a[0],b2[1]-a[1],(r.top+r.bottom)/2<cr.top+H/2?'top':'bottom']); }
   const w0=toWorld(10,0)[0], w1=toWorld(W-10,0)[0], v0=toWorld(0,0)[1], v1=toWorld(0,H)[1], texty=pops.filter(p=>!p.tiny), shown=new Set(texty.slice(-6));
   for(const p of pops){ const s=P(p.x,p.y,p.z), al=Math.max(0,Math.min(1,p.t*6,(p.dur-p.t)*2.5));
@@ -3324,7 +3378,7 @@ else VAL.snapDone=true;
 clockTick();                                        // the wall-clock chip and the simulator's slot release start here
 let last=performance.now(), uiT=0;
 function frame(now){ const real=Math.max(0,Math.min(.05,(now-last)/1000)); last=now; if(!paused){ const steps=speed; for(let i=0;i<steps;i++){ update(real); aiTick(real); } } else aiSettle();
-  render(); if(detail&&detail.tab==='people') drawScene(paused?0:real*speed); uiT+=real; hlTick(real); if(uiT>.25){ uiT=0; flushLog(); paintStats(); pruneVideo(); renderDetail(); } requestAnimationFrame(frame); }
+  render(real); if(detail&&detail.tab==='people') drawScene(paused?0:real*speed); uiT+=real; hlTick(real); if(uiT>.25){ uiT=0; flushLog(); paintStats(); pruneVideo(); renderDetail(); } requestAnimationFrame(frame); }
 requestAnimationFrame(frame);
 </script>
 </body>
