@@ -211,7 +211,15 @@ test.describe('town · AI Company', () => {
 
         await town.home.play();
 
-        await expect.poll(async () => (await town.home.ai()).tags).not.toContainEqual({ lane: 'stt', text: '1.5 s' });
+        // The tag fades over 1.6 plaza seconds. The plaza clock lags wall time on a loaded runner (each frame is clamped
+        // to 50 ms), so wait until it has advanced past the fade, not for a number of wall seconds.
+        await expect
+          .poll(async () => (await town.home.ai()).clock - paused.clock, {
+            message: 'the plaza clock runs on past the 1.6 s fade',
+            timeout: 30_000,
+          })
+          .toBeGreaterThanOrEqual(2);
+        expect((await town.home.ai()).tags).not.toContainEqual({ lane: 'stt', text: '1.5 s' });
       },
     );
 
@@ -287,7 +295,7 @@ test.describe('town · AI Company', () => {
           expect(badge.rect).not.toBeNull();
         }
 
-        await town.home.zoomOut.click();
+        await town.home.zoomOutBy(1);
         for (const lane of AI_SERVICES) {
           expect((await town.home.ai()).lanes[lane].badge).toMatchObject({ visible: false, text: '+1' });
         }

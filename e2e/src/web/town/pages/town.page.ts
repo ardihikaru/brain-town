@@ -225,14 +225,30 @@ export class TownPage extends BasePage {
   readonly zoomOut = this.page.getByRole('button', { name: 'Zoom out' });
   readonly canvas = this.page.getByLabel(/Isometric ink drawing/);
 
+  /**
+   * Presses a zoom button `times` times inside one page call. The handler is synchronous (cam.z = cam.z x 1.25 or / 1.25),
+   * so the result is the same as real clicks, but a busy canvas (many figures, parallel workers) makes each Playwright
+   * click wait seconds for a stable frame: 14 of them used to eat the whole test timeout.
+   */
+  private async pressZoom(button: Locator, times: number): Promise<void> {
+    await button.evaluate((el, n) => {
+      for (let i = 0; i < n; i += 1) (el as HTMLButtonElement).click();
+    }, times);
+  }
+
   /** Zooms out to the minimum (0.3), the one known zoom; each zoom-in step is then x1.25 (0.375, 0.47, 0.59, 0.73, 0.92, 1.14). */
   async zoomToMinimum(): Promise<void> {
-    for (let i = 0; i < 8; i += 1) await this.zoomOut.click();
+    await this.pressZoom(this.zoomOut, 8);
   }
 
   /** Zooms in by `steps` button presses (x1.25 each). */
   async zoomInBy(steps: number): Promise<void> {
-    for (let i = 0; i < steps; i += 1) await this.zoomIn.click();
+    await this.pressZoom(this.zoomIn, steps);
+  }
+
+  /** Zooms out by `steps` button presses (/1.25 each). */
+  async zoomOutBy(steps: number): Promise<void> {
+    await this.pressZoom(this.zoomOut, steps);
   }
 
   /** Pauses the town and waits until the page has settled the frame (the toggle then reads "Play"). */
