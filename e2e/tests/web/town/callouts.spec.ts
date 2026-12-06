@@ -97,6 +97,9 @@ test.describe('town · text callouts', () => {
       { tag: [Tag.regression] },
       async ({ town, apiContextFor, adminApi, cleanup }) => {
         await openRunningTown(town, { apiContextFor, adminApi, cleanup });
+        // The phone frames the AI tower by default, which leaves the anchors of the batch off screen. Social Row holds
+        // the four platform rooms, so fly there first; the fly-to lasts about a second of the watch.
+        await town.home.jumpTo('Social Row').click();
         const batches = Array.from({ length: 8 }, calloutBatch);
 
         const watch = await town.home.watchCallouts(WATCH_MS, batches, BATCH_EVERY_MS);

@@ -97,8 +97,9 @@ test.describe('town · building labels', () => {
         expect(shown.length, `labels shown at zoom ${snapshot.zoom}`).toBeGreaterThan(0);
         expect(active.length, `active obstacles at zoom ${snapshot.zoom}`).toBeGreaterThan(0);
 
+        // A label may touch the hard obstacles of its own building (the AI label's leader ends at its beacon).
         for (const label of shown) {
-          for (const obstacle of active) {
+          for (const obstacle of active.filter((o) => o.owner !== label.id)) {
             expect(
               intersects(label.rect, obstacle.rect),
               `${label.id} rect vs ${obstacle.id} at ${snapshot.zoom}`,
@@ -106,7 +107,7 @@ test.describe('town · building labels', () => {
           }
         }
         for (const label of shown.filter((l) => l.leader !== null)) {
-          for (const obstacle of active) {
+          for (const obstacle of active.filter((o) => o.owner !== label.id)) {
             expect(
               intersects(label.leader!, obstacle.rect),
               `${label.id} leader vs ${obstacle.id} at ${snapshot.zoom}`,

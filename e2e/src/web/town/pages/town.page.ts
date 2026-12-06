@@ -479,6 +479,11 @@ export class TownPage extends BasePage {
   /** The "AI Company" jump button of the town's building list. */
   readonly jumpAi = this.page.getByTestId('town-jump-ai');
 
+  /** A district jump button of the town's building list, by its visible name (e.g. "Social Row"). */
+  jumpTo(district: string): Locator {
+    return this.page.getByRole('navigation', { name: 'Jump to district' }).getByRole('button', { name: district });
+  }
+
   /** The header clock: `data-tz` is the zone, the text is "HH:MM:SS <label>". */
   readonly clock = this.page.getByTestId('town-clock');
 
