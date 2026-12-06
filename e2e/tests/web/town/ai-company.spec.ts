@@ -220,14 +220,16 @@ test.describe('town · AI Company', () => {
       { tag: [Tag.regression] },
       async ({ town, apiContextFor, adminApi, cleanup }) => {
         await openPlaza(town, { apiContextFor, adminApi, cleanup });
-        const slow = await town.home.plazaClockRate(1000);
+        const slow = await town.home.plazaClockPerStep(30);
 
         await town.home.setSpeed(4);
-        const fast = await town.home.plazaClockRate(1000);
+        const fast = await town.home.plazaClockPerStep(30);
 
-        // The ideal ratio is 4; the bound is loose so a busy runner never makes it flaky.
-        expect(slow).toBeGreaterThan(0.2);
-        expect(fast).toBeGreaterThan(slow * 2);
+        // Per frame step, so a slow runner (the town clamps each frame to 50 ms) cannot skew it: 1x is ~1, 4x is ~4.
+        expect(slow).toBeGreaterThan(0.6);
+        expect(slow).toBeLessThan(1.5);
+        expect(fast / slow).toBeGreaterThan(2.5);
+        expect(fast / slow).toBeLessThan(6);
       },
     );
 

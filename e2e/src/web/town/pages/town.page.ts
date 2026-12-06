@@ -270,14 +270,32 @@ export class TownPage extends BasePage {
     await expect.poll(async () => (await this.wallMs()) - since, { timeout: ms + 10_000 }).toBeGreaterThanOrEqual(ms);
   }
 
-  /** The plaza clock's speed in plaza seconds per wall second, measured over `windowMs` of wall time. */
-  async plazaClockRate(windowMs: number): Promise<number> {
-    const t0 = await this.wallMs();
-    const c0 = (await this.ai()).clock;
-    await this.waitWallSince(t0, windowMs);
-    const c1 = (await this.ai()).clock;
-    const t1 = await this.wallMs();
-    return (c1 - c0) / ((t1 - t0) / 1000);
+  /**
+   * How many plaza-clock seconds pass per second of simulated frame time over `frames` animation frames, measured
+   * inside one `page.evaluate`. The town clamps each frame's step to 50 ms, so the step is summed with the same clamp;
+   * the result is then the speed multiplier (1, 2 or 4) however slow the machine renders, unlike a wall-clock rate.
+   */
+  async plazaClockPerStep(frames: number): Promise<number> {
+    return this.page.evaluate(
+      (n) =>
+        new Promise<number>((resolve) => {
+          const town = (window as unknown as { brainTown: { aiSnapshot: () => { clock: number } } }).brainTown;
+          let count = 0;
+          let prev = 0;
+          let clock0 = 0;
+          let steps = 0;
+          const tick = (now: number) => {
+            if (count > 0) steps += Math.min(0.05, (now - prev) / 1000);
+            if (count === 0) clock0 = town.aiSnapshot().clock;
+            prev = now;
+            if (count === n) return resolve((town.aiSnapshot().clock - clock0) / steps);
+            count += 1;
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }),
+      frames,
+    );
   }
 
   /**
