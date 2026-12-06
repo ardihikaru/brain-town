@@ -2,7 +2,7 @@
 
 > **Platform:** the AI Company — the author's three AI services: ai-manager (chat and vision through AI providers), stt-manager (speech to text) and tts-manager (text to speech and voice cloning).
 > **In the town:** every request is a person queuing at the AI Company, in the lane of its service (AI, STT or TTS): waiting, then processing, then done.
-> **Status:** receiver built (`/ingest/ai/<id>`, push only, no feed). Pending its first production run.
+> **Status:** receiver built (`/ingest/ai/<id>`, push only, no feed). Live in production since 2026-12-06.
 
 ---
 
@@ -56,7 +56,7 @@ One `started` and one `finished` per inbound work request. Not for health, provi
 
 What counts as a request, per service:
 
-- ai-manager: `POST /v1/chat` is `chat`, `POST /v1/vision` is `vision`, and chat websocket turns that run a completion are `chat`. For an async call (202 with a background run), `finished` is sent when the background run completes, not at the 202.
+- ai-manager: `POST /v1/chat` is `chat`, `POST /v1/vision` is `vision`, and `POST /v1/questions/{id}/answer` (the resume turn after a question is answered) is `chat`. Like `/v1/chat` with `X-Request-ID`, it is async: `finished` is sent when the background run completes, not at the 202.
 - stt-manager: `POST /v1/transcribe` is `transcribe`; a streaming session is `stream` (one pair per session: `started` at open, `finished` at finalize, abort or close).
 - tts-manager: `POST /v1/tts/synthesize` is `synthesize`, `GET /v1/tts/synthesize/stream` is `stream`, `POST /v1/tts/voice-clone` is `voice`.
 
@@ -123,6 +123,7 @@ Requests appear in the AI Company's queue lanes for AI, STT and TTS. A request w
 - [ ] A `409` from Brain Town is treated as delivered; a retried event carries the same `id`.
 - [ ] With Brain Town unreachable or slow, no request is slowed, failed or changed.
 - [ ] No body contains a prompt, text, transcript, caller label, key or error text; the token never appears in logs.
+- [ ] A graceful restart of a service loses no finished event: open requests are finished (or handed over to the restarted process) before it stops.
 
 ## Try it by hand
 
@@ -140,4 +141,10 @@ The both-sides behaviour (both types for every service, field validation, dedupe
 
 ## As built
 
-Pending the first production run. Record here the sender versions and which events have been seen live once they are.
+- Production integration id `ai-69c96b` (kind `ai`). One integration is shared by all three services; the receiver is the production Brain Town.
+- Hosts: ai-manager and tts-manager run on `rnd-v2-vpn`, stt-manager runs on `clinodb` (systemd user units). The Brain Town demo and production run on `rnd-v2-vpn`.
+- Env: `BRAIN_TOWN_ENABLED`, `BRAIN_TOWN_URL` and `BRAIN_TOWN_TOKEN` live in each service's `.env` (mode 600) in the sender repo checkout on its host: `apps/ai-manager/.env` and `apps/tts-manager/.env` on `rnd-v2-vpn`, `apps/stt-manager/.env` on `clinodb`. They are never committed. The token is shown once in the back-office; rotate it there, update all three files, then restart the three services.
+- Sender: the shared Go module `apps/brain-town-emitter` in the `ardi-personal-workspace-ai` repo (first shipped in its PR #371).
+- Shutdown handling (sender PR #TBD): on a graceful stop the sender waits a few seconds for open requests, closes any request that cannot finish as `error`, hands journaled async ai-manager runs over to the restarted process (which finishes them with the same `request` id), and drains its queue for at most 2 seconds.
+- First live events, 2026-12-06: seen live for `ai`/`chat` (provider `claude`), `stt`/`transcribe` (provider `azure`) and `tts`/`synthesize` (provider `azure`), all with status `ok`.
+- Decisions: a 401 (missing or wrong credentials at the service) is refused before the tracker and sends no event. No caller label is ever sent (no `caller` field); the town shows the kind of request and its duration only.
