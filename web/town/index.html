@@ -1410,7 +1410,7 @@ function aiLogGate(){ const now=Date.now();
 function labelSnapshot(){ const c=P(cam.x,cam.y), k=1/cam.z, r3=v=>Math.round(v*1000)/1000, sc=r=>[r3((r[0]-c[0])*cam.z+W/2),r3((r[1]-c[1])*cam.z+H/2),r3(r[2]*cam.z),r3(r[3]*cam.z)];
   let settled=true; const labels=[];
   for(const b of buildings){ if(!b._lr) continue; const tg=b._tg??1; if(Math.abs((b._al??1)-tg)>=.01||b._sw) settled=false; const [x,y,w,h]=b._lr, s=b._ls;
-    labels.push({id:b.id,major:!!b.major,slot:b._slot,alpha:r3((b._al??1)*fxAlpha(b.fxs)),target:r3(tg),hit:b._slot!=='hidden'&&b._al>=.1,rect:sc(b._lr),
+    labels.push({id:b.id,major:!!b.major,slot:b._slot,fading:!!b._sw,alpha:r3((b._al??1)*fxAlpha(b.fxs)),target:r3(tg),hit:b._slot!=='hidden'&&b._al>=.1,rect:sc(b._lr),
       leader:b._ld&&b._slot!=='hidden'?sc([s[0]-.5*k,y+h,k,s[1]+7*k+1.6*k-(y+h)]):null}); }
   return {zoom:r3(cam.z),settled,labels,obstacles:LABEL_HARD.map(o=>({id:o.id,owner:o.owner,active:cam.z>=o.minZ,rect:sc(o.r)}))}; }
 function aiSnapshot(){ const lanes={}; let drawn=AIQ.out.length, c=P(cam.x,cam.y), r3=v=>Math.round(v*1000)/1000;
@@ -1544,7 +1544,7 @@ for(const g of SIG.values()){ const head=(px,py,axis)=>S(px+py,()=>{ seg([px,py,
     [['r','#e2472f'],['y','#f0b93a'],['g','#3fbf7a']].forEach(([n,c],i)=>{ const on=st===n; if(on&&night>.35){ ctx.fillStyle=c+'55'; ctx.beginPath(); ctx.arc(q[0],q[1]-12+i*4.6,5.5,0,7); ctx.fill(); } ctx.beginPath(); ctx.arc(q[0],q[1]-12+i*4.6,1.75,0,7); ctx.fillStyle=on?c:'#59636e'; ctx.fill(); }); });
   head(g.x+1.02,g.y-.02,'x'); head(g.x-.02,g.y+1.02,'x'); head(g.x-.02,g.y-.02,'y'); head(g.x+1.02,g.y+1.02,'y'); }
 
-const agents=[]; const pops=[];
+const agents=[]; const pops=[]; let popSeq=0;
 function spawn(x,y,o){ const a=Object.assign({x,y,ox:(Math.random()<.5?-1:1)*rnd(.47,.54),oy:(Math.random()<.5?-1:1)*rnd(.47,.54),path:[],cb:null,speed:1.9,color:'#8fa3b8',ph:Math.random()*6,moving:false,hidden:false,kind:'walker'},o); agents.push(a); return a; }
 function kill(a){ a.dead=true; }
 function walk(a,pts,cb){ a.path=pts; a.cb=cb||null; }
@@ -1578,7 +1578,7 @@ function stepAgent(a,dt){ if(a.kind==='car'){ if(a.tick) a.tick(a,dt); return st
   if(dist>.5&&dist<.6&&SIG.has(Math.floor(t[1])*N+Math.floor(t[0]))&&Math.abs(t[0]%1-.5)<.01&&Math.abs(t[1]%1-.5)<.01&&!a.panic&&sigAt(t[0],t[1],Math.abs(dx)>Math.abs(dy)?'x':'y')!=='g'){ a.moving=false; return; }
   if(dist<=s){ a.x=t[0]; a.y=t[1]; a.path.shift(); if(!a.path.length){ a.moving=false; const cb=a.cb; a.cb=null; if(cb) cb(a); } }
   else { a.x+=dx/dist*s; a.y+=dy/dist*s; a.moving=true; a.ph+=dt*13; } }
-function pop(x,y,z,text,color){ if(text&&pops.some(q=>q.text===text&&q.t<1.2&&Math.abs(q.x-x)+Math.abs(q.y-y)<.5)) return; pops.push({x,y,z,text,color:color||INK,t:0,tiny:!text,dur:text?3.8:1}); if(pops.length>30) pops.shift(); }
+function pop(x,y,z,text,color){ if(text&&pops.some(q=>q.text===text&&q.t<1.2&&Math.abs(q.x-x)+Math.abs(q.y-y)<.5)) return; pops.push({id:++popSeq,x,y,z,text,color:color||INK,t:0,tiny:!text,dur:text?3.8:1,cs:'wait',ci:-1,ts:0}); if(pops.length>30) pops.shift(); }
 
 /* oriented box: only the faces turned toward the viewer are drawn */
 function obox(cx,cy,L,Wd,z,h,th,col,topCol){ const c=Math.cos(th), s=Math.sin(th), hx=L/2, hy=Wd/2, pt=(u,v)=>[cx+u*c-v*s,cy+u*s+v*c];
@@ -2330,7 +2330,7 @@ function ghSnapshot(){ const o={video:videoSnapshot(),ai:aiSnapshot(),orgs:{},ha
     for(const p of org.products){ if(!p.bound) continue; const g=p.gh; o.halls[org.id+'/'+p.repo]={repo:g.name||p.repo,visual:p.visual?p.visual.number:null,lanterns:g.lan.filter(x=>!x.die).length,banners:g.ban.filter(x=>!x.die).length,carts:g.carts.map(c=>({run:c.run,status:c.st})),stamp:g.stamp?(g.stamp.ok?'approved':'changes'):null}; } }
   for(const [n,ow] of OWN) o.valley.owners[n]={type:ow.hidden?'':ow.type,host:ow.hosts.has('gitlab')?(ow.hosts.has('github')?'both':'gitlab'):'github',hidden:ow.hidden,placed:ow.plot!=null&&orgBy[n]===PLOTS[ow.plot],gate:ow.plot!=null&&orgBy[n]===PLOTS[ow.plot]?ow.plot:null,halls:[...ow.halls],over:Math.max(0,ow.repos.size-ow.halls.length)};
   return o; }
-window.brainTown={ connect(url){ return connectLive(url); }, emit:ev=>deliver({live:true,...ev}), config:CONFIG, fromPublic, snapshot:ghSnapshot, aiSnapshot, labels:labelSnapshot,
+window.brainTown={ connect(url){ return connectLive(url); }, emit:ev=>deliver({live:true,...ev}), config:CONFIG, fromPublic, snapshot:ghSnapshot, aiSnapshot, labels:labelSnapshot, callouts:calloutSnapshot,
   /* test hook: open a building detail (e.g. 'qa') and optionally a view tab (e.g. 'board') */
   openDetail(id,view,sub){ const kd=KIND[id]; if(!kd) return false; openDetail(id,sub,kd.views.some(v=>v[0]===view)?view:undefined); return true; } };
 
@@ -2408,7 +2408,7 @@ let flyTo=null;
 /* ---------- highlights: the few events worth looking at, pinned above the feed and clickable ---------- */
 const HL=[]; let hlI=0, hlT=0;
 function hlSpot(h){ return h.follow&&!h.follow.dead?[h.follow.x,h.follow.y]:[h.x,h.y]; }
-function hlGo(h){ const q=hlSpot(h); flyTo={x:q[0],y:q[1],z:Math.max(cam.z,W<760?1.7:2)}; pops.push({x:q[0],y:q[1],z:.2,text:null,color:h.kind==='bad'?'#c8472f':'#dcae45',t:0,tiny:true,dur:1}); }
+function hlGo(h){ const q=hlSpot(h); flyTo={x:q[0],y:q[1],z:Math.max(cam.z,W<760?1.7:2)}; pops.push({id:++popSeq,x:q[0],y:q[1],z:.2,text:null,color:h.kind==='bad'?'#c8472f':'#dcae45',t:0,tiny:true,dur:1,cs:'wait',ci:-1,ts:0}); }
 function paintHL(fresh){ const el=$('hl'), h=HL[hlI]; if(!h){ el.hidden=true; return; } el.hidden=false; el.className=(h.kind==='bad'?'bad':h.kind==='good'?'good':'')+(fresh?' new':''); const sp=$('hl-text'); sp.textContent=h.text; const sm=document.createElement('small'); sm.textContent=`${h.clock} · highlight ${hlI+1} of ${HL.length}`; sp.append(sm); }
 function highlight(kind,text,x,y,follow){ const last=HL[0]; if(last&&last.text===text&&T-last.t<20) return; const h={kind,text,x,y,follow,t:T,clock:tzHM(Date.now())}; HL.unshift(h); if(HL.length>5) HL.pop(); hlI=0; hlT=0; paintHL(true);
   const li=document.createElement('li'); li.className='hl'; const tm=document.createElement('time'); tm.textContent=h.clock; const b=document.createElement('b'); b.textContent=kind==='bad'?'⚠ highlight':'★ highlight'; li.append(tm,b,document.createTextNode(' '+text)); li.onclick=()=>hlGo(h); logEl.prepend(li); }
@@ -3302,7 +3302,7 @@ function labelSoftHit(x,y,w,h,b){ const reach=b._ld===false?4:17, hit=q=>q[0]>x-
 /* Candidate slots per label, first clear one wins: home (centred above its anchor), lift (bumped up over other labels / hard rects), facade (on its own
    building, no leader), hidden. A slot change cross-fades (opacity only); pan and queue traffic never change a slot, only zoom and the text width do. */
 function layoutLabels(dt=0){ const k=1/cam.z, placed=[], rm=RMQ.matches, U=LABEL_HARD_U, act=LABEL_HARD.filter(o=>cam.z>=o.minZ), decay=1-Math.exp(-dt/LABEL_TAU);
-  const L=buildings.filter(b=>{ b._lr=null; if(!b.label||!(b.major||cam.z>=.85)){ b._slot=null; return false; } return true; }).sort((a,b)=>(b.major?1:0)-(a.major?1:0));
+  const L=buildings.filter(b=>{ b._lr=null; b._nr=null; if(!b.label||!(b.major||cam.z>=.85)){ b._slot=null; return false; } return true; }).sort((a,b)=>(b.major?1:0)-(a.major?1:0));
   const hardHit=(x,y,w,h,m,own)=>{ if(x-m>=U[0]+U[2]||x+w+m<=U[0]||y-m>=U[1]+U[3]||y+h+m<=U[1]) return null;
     for(const o of act){ if(o.owner===own) continue; const r=o.r; if(x<r[0]+r[2]+m&&x+w+m>r[0]&&y<r[1]+r[3]+m&&y+h+m>r[1]) return o; } return null; };
   const placedHit=(x,y,w,h,g)=>placed.find(r=>x<r[0]+r[2]+g&&x+w+g>r[0]&&y<r[1]+r[3]+g&&y+h+g>r[1]);
@@ -3326,6 +3326,7 @@ function layoutLabels(dt=0){ const k=1/cam.z, placed=[], rm=RMQ.matches, U=LABEL
     b._ls=s; b._ln=nm; b._want=slot;
     const lo=slot==='lift'?(rect[1]-y0)/k:0;   // lift offset in screen px, so it scales with zoom
     if(b._slot==null||rm||b._slot===slot){ b._slot=slot; b._cr=rect; b._co=lo; b._ld=ld; b._sw=false; } else b._sw=true;   // a slot change keeps drawing the committed slot while it fades out
+    b._nr=b._sw&&slot!=='hidden'?rect:null; b._nld=ld;   // the incoming rect, which a callout must also keep clear of while the labels cross-fade
     if(b._sw){ const fy2=P(b.cx,b.cy,(b.h||2)*.45), cs=b._slot;   // fading-out label: re-derive the committed slot at the current zoom so it keeps tracking size and position
       b._lr=cs==='facade'?[fy2[0]-w/2,fy2[1]-h/2,w,h]:cs==='lift'?[x,y0+(b._co||0)*k,w,h]:[x,y0,w,h]; } else b._lr=b._cr;
     const tg=b._sw||b._slot==='hidden'?0:(sel===b?1:(labelSoftHit(b._lr[0],b._lr[1],b._lr[2],b._lr[3],b)?LABEL_YIELD_A:1));
@@ -3368,21 +3369,40 @@ function render(dt=0){
     ctx.restore(); }
   for(const b of layoutLabels(dt)) label(b);
   drawCallouts(); }
-function drawCallouts(){ const k=1/cam.z, placed=[]; for(const b of buildings) if(b._lr&&b._slot!=='hidden') placed.push(b._lr);
-  for(const o of LABEL_HARD) if(cam.z>=o.minZ) placed.push([o.r[0],o.r[1],o.r[2],o.r[3],'bottom']);   // hard label obstacles: callouts go above them
-  const cr=cv.getBoundingClientRect(); for(const id of ['head','feed','jump','zoom','card']){ const el=$(id); if(!el||!el.offsetWidth) continue; const r=el.getBoundingClientRect(), a=toWorld(r.left-cr.left,r.top-cr.top), b2=toWorld(r.right-cr.left,r.bottom-cr.top); placed.push([a[0],a[1],b2[0]-a[0],b2[1]-a[1],(r.top+r.bottom)/2<cr.top+H/2?'top':'bottom']); }
-  const w0=toWorld(10,0)[0], w1=toWorld(W-10,0)[0], v0=toWorld(0,0)[1], v1=toWorld(0,H)[1], texty=pops.filter(p=>!p.tiny), shown=new Set(texty.slice(-6));
-  for(const p of pops){ const s=P(p.x,p.y,p.z), al=Math.max(0,Math.min(1,p.t*6,(p.dur-p.t)*2.5));
-    if(p.tiny||p.t<.9){ const q=Math.min(1,p.t/.9); ctx.globalAlpha=1-q; ctx.beginPath(); ctx.arc(s[0],s[1],(5+q*16)*k,0,7); ctx.strokeStyle=p.color; ctx.lineWidth=2*k; ctx.stroke(); ctx.globalAlpha=1; ctx.strokeStyle=INK; }
-    if(p.tiny||!shown.has(p)||al<=0||s[0]<w0||s[0]>w1||s[1]<v0||s[1]>v1) continue;
-    const f=11.5*k, h=21*k; ctx.font=`500 ${f}px "IBM Plex Sans"`; const w=ctx.measureText(p.text).width+20*k; let x=Math.max(w0,Math.min(w1-w,s[0]-w/2)), y=s[1]-h-30*k;
-    for(let n=0;n<14;n++){ const hit=placed.find(r=>x<r[0]+r[2]+4*k&&x+w+4*k>r[0]&&y<r[1]+r[3]+3*k&&y+h+3*k>r[1]); if(!hit) break; y=hit[4]==='top'?hit[1]+hit[3]+6*k:hit[1]-h-5*k; }
-    placed.push([x,y,w,h]); const yy=y+(1-Math.min(1,p.t*5))*9*k, ax=Math.max(x+8*k,Math.min(x+w-8*k,s[0]));
+/* Callouts (text pops). Labels are laid out first and never move for a callout; a callout only takes free space. If there is none it waits (up to 1 s) and is then dropped:
+   the ring pulse stays and the feed still has the text. Candidates are tried in a fixed order (CALLOUT_ORDER) and a shown callout keeps its candidate while it stays clear.
+   cs: 'wait' | 'shown' | 'gone'. Nothing here is stored as a world rect: candidates are rebuilt every frame at the current zoom. */
+const CALLOUT_ORDER=[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[3,0],[3,1],[3,2],[2,0],[2,1],[2,2]];   // [row R0 R1 R2 B=3, column C L R]
+function drawCallouts(){ const k=1/cam.z, ca=calm(), W0=toWorld(4,0)[0], W1=toWorld(W-4,0)[0], V0=toWorld(0,0)[1]+4*k, V1=toWorld(0,H)[1]-4*k, max=calloutMax();
+  for(const p of pops){ p._dr=null; p._al=0; if(p.tiny||p.t<.9){ const s=P(p.x,p.y,p.z), q=Math.min(1,p.t/.9); ctx.globalAlpha=1-q; ctx.beginPath(); ctx.arc(s[0],s[1],(ca?5:5+q*16)*k,0,7); ctx.strokeStyle=p.color; ctx.lineWidth=2*k; ctx.stroke(); ctx.globalAlpha=1; ctx.strokeStyle=INK; } }
+  const live=pops.filter(p=>!p.tiny&&p.cs!=='gone'); if(!live.length) return;
+  // obstacles: visible labels (and the incoming rect of a cross-fade) with their leaders, the active hard rects, the DOM panels
+  const obs=[], leader=(r,s)=>[s[0]-1.5*k,r[1]+r[3],3*k,s[1]+7*k+1.6*k-(r[1]+r[3])];
+  for(const b of buildings){ if(!b._lr||b._slot==='hidden'||!(b._al>.02)) continue; obs.push(b._lr); if(b._ld) obs.push(leader(b._lr,b._ls)); if(b._nr){ obs.push(b._nr); if(b._nld) obs.push(leader(b._nr,b._ls)); } }
+  for(const b of buildings){ if(b._nr&&(!b._lr||b._slot==='hidden'||!(b._al>.02))){ obs.push(b._nr); if(b._nld) obs.push(leader(b._nr,b._ls)); } }
+  for(const o of LABEL_HARD) if(cam.z>=o.minZ) obs.push(o.r);
+  const cr=cv.getBoundingClientRect(); for(const id of ['head','feed','jump','zoom','card']){ const el=$(id); if(!el||!el.offsetWidth) continue; const r=el.getBoundingClientRect(), a=toWorld(r.left-cr.left,r.top-cr.top), b2=toWorld(r.right-cr.left,r.bottom-cr.top); obs.push([a[0],a[1],b2[0]-a[0],b2[1]-a[1]]); }
+  const placed=[], mx=4*k, my=3*k, free=r=>{ for(const o of obs) if(r[0]<o[0]+o[2]+mx&&r[0]+r[2]+mx>o[0]&&r[1]<o[1]+o[3]+my&&r[1]+r[3]+my>o[1]) return false;
+    for(const o of placed) if(r[0]<o[0]+o[2]+mx&&r[0]+r[2]+mx>o[0]&&r[1]<o[1]+o[3]+my&&r[1]+r[3]+my>o[1]) return false; return true; };
+  const try1=(p,pref)=>{ const s=P(p.x,p.y,p.z); if(s[0]<W0||s[0]>W1||s[1]<V0||s[1]>V1) return false;
+    const h=21*k; ctx.font=`500 ${11.5*k}px "IBM Plex Sans"`; const w=ctx.measureText(p.text).width+20*k; if(w>W1-W0) return false;
+    const order=pref>=0?[pref,...CALLOUT_ORDER.keys()]:[...CALLOUT_ORDER.keys()];
+    for(const ci of order){ const [row,col]=CALLOUT_ORDER[ci], y=row===0?s[1]-h-30*k:row===1?s[1]-2*h-36*k:row===2?s[1]-3*h-42*k:s[1]+16*k,
+        x=Math.max(W0,Math.min(W1-w,col===0?s[0]-w/2:col===1?s[0]-w+14*k:s[0]-14*k)), rr=[x,y,w+2.5*k,h+2.5*k+4*k];   // the reserve includes the shadow and the slide
+      if(rr[1]<V0||rr[1]+rr[3]>V1||rr[0]<W0||rr[0]+rr[2]>W1) continue;
+      if(!free(rr)) continue; p.ci=ci; p._b=[x,y,w,h]; placed.push(rr); return true; } return false; };
+  const byId=(a,b)=>a.id-b.id, shownNow=[];
+  for(const p of live.filter(p=>p.cs==='shown').sort(byId)){ if(try1(p,p.ci)) shownNow.push(p); else p.cs='gone'; }
+  for(const p of live.filter(p=>p.cs==='wait').sort(byId)){ if(shownNow.length<max&&try1(p,-1)){ p.cs='shown'; p.ts=p.t; shownNow.push(p); } else if(p.t>1) p.cs='gone'; }
+  for(const p of shownNow){ const s=P(p.x,p.y,p.z), [x,y,w,h]=p._b, e=Math.min(1,(p.t-p.ts)/.2), yy=ca?y:y+4*k*Math.pow(1-e,3), al=Math.max(0,Math.min(1,(p.t-p.ts)*6,(p.dur-p.t)*2.5)); p._al=al; if(al<=0) continue;
+    const ax=Math.max(x+8*k,Math.min(x+w-8*k,s[0]));
     ctx.globalAlpha=al; ctx.strokeStyle=INK; ctx.lineWidth=1*k; ctx.beginPath(); ctx.moveTo(s[0],s[1]); ctx.lineTo(ax,yy>s[1]?yy:yy+h); ctx.stroke(); ctx.beginPath(); ctx.arc(s[0],s[1],2.6*k,0,7); ctx.fillStyle=p.color; ctx.fill(); ctx.stroke();
     ctx.fillStyle='rgba(31,43,58,.16)'; ctx.fillRect(x+2.5*k,yy+2.5*k,w,h); ctx.fillStyle='#fff'; ctx.fillRect(x,yy,w,h); ctx.fillStyle=p.color; ctx.fillRect(x,yy,5*k,h); ctx.lineWidth=1.2*k; ctx.strokeRect(x,yy,w,h);
-    ctx.fillStyle=INK; ctx.textAlign='left'; ctx.fillText(p.text,x+12*k,yy+h-6.5*k); ctx.globalAlpha=1; }
-
-}
+    ctx.fillStyle=INK; ctx.font=`500 ${11.5*k}px "IBM Plex Sans"`; ctx.textAlign='left'; ctx.fillText(p.text,x+12*k,yy+h-6.5*k); ctx.globalAlpha=1; p._dr=[x,yy,w+2.5*k,h+2.5*k]; } }
+const calloutMax=()=>W<760?2:4;
+/* test hook: the callouts of the last frame in screen CSS px (same conversion as labelSnapshot); ids and state only, no text */
+function calloutSnapshot(){ const c=P(cam.x,cam.y), r3=v=>Math.round(v*1000)/1000, sc=r=>[r3((r[0]-c[0])*cam.z+W/2),r3((r[1]-c[1])*cam.z+H/2),r3(r[2]*cam.z),r3(r[3]*cam.z)];
+  return {zoom:r3(cam.z),max:calloutMax(),items:pops.filter(p=>!p.tiny).map(p=>({id:p.id,state:p.cs,alpha:r3(p._al||0),rect:p._dr?sc(p._dr):null,anchor:(q=>[r3((q[0]-c[0])*cam.z+W/2),r3((q[1]-c[1])*cam.z+H/2)])(P(p.x,p.y,p.z))}))}; }
 
 /* boot: populate, then fast-forward so the town opens mid-morning, already busy */
 for(let i=0;i<16;i++) resident(); for(let i=0;i<16;i++) cart();
