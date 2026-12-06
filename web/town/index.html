@@ -1236,9 +1236,16 @@ buildings.push({id:'ai',name:'AI Company',label:true,major:true,district:'AI Pla
   live:()=>{ if(!AIQ.any) return 'No AI requests yet'; const c=AIQ.lanes, h=aiHour(), bad=h.error+h.rejected;
     return `AI ${c.ai.reqs.length} · STT ${c.stt.reqs.length} · TTS ${c.tts.reqs.length} in progress · ${h.ok}${AIQ.hourPlus?'+':''} done in the last hour`+(bad?` · ${bad} not completed`:''); }});
 const AI_B=buildings.find(b=>b.id==='ai');
-/* the tower's occluders (its four body hitBoxes and the four obelisks) as P-space rects: string lights behind them are not drawn */
-const AI_OCC=[...AI_B.hitBoxes.slice(0,4),[31.33,19.38,.35,.35,0,3.25],[32.45,19.38,.35,.35,0,3.25],[31.33,22.47,.35,.35,0,3.25],[32.45,22.47,.35,.35,0,3.25]].map(([bx,by,bw,bd,z0,z1])=>{ let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const dx of [0,bw]) for(const dy of [0,bd]) for(const z of [z0,z1]){ const q=P(bx+dx,by+dy,z); x0=Math.min(x0,q[0]); x1=Math.max(x1,q[0]); y0=Math.min(y0,q[1]); y1=Math.max(y1,q[1]); } return [x0,y0,x1,y1]; });
-const aiOccluded=m=>AI_OCC.some(r=>m[0]>=r[0]&&m[0]<=r[2]&&m[1]>=r[1]&&m[1]<=r[3]);
+/* convex hull (monotone chain) of projected points and a point-in-convex-polygon test: a projected box is a hexagon, not its bounding rectangle */
+function hullOf(p){ p=p.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]); const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]), lo=[], up=[];
+  for(const q of p){ while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],q)<=0) lo.pop(); lo.push(q); }
+  for(let i=p.length-1;i>=0;i--){ const q=p[i]; while(up.length>1&&cr(up[up.length-2],up[up.length-1],q)<=0) up.pop(); up.push(q); }
+  return lo.slice(0,-1).concat(up.slice(0,-1)); }
+const inHull=(h,x,y)=>{ for(let i=0;i<h.length;i++){ const a=h[i], b=h[(i+1)%h.length]; if((b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0])<0) return false; } return true; };
+const boxHull=([bx,by,bw,bd,z0,z1])=>{ const c=[]; for(const dx of [0,bw]) for(const dy of [0,bd]) for(const z of [z0,z1]) c.push(P(bx+dx,by+dy,z)); return hullOf(c); };
+/* the tower's occluders (its four body hitBoxes and the four obelisks) as convex hulls of their projected corners: string lights behind them are not drawn */
+const AI_OCC=[...AI_B.hitBoxes.slice(0,4),[31.33,19.38,.35,.35,0,3.25],[32.45,19.38,.35,.35,0,3.25],[31.33,22.47,.35,.35,0,3.25],[32.45,22.47,.35,.35,0,3.25]].map(boxHull);
+const aiOccluded=m=>AI_OCC.some(h=>inHull(h,m[0],m[1]));
 S(AIO.x+AIO.y+2.1,()=>drawAiTower());
 S(AIO.x+AIO.y+3.3,()=>drawAiPlaza());
 
@@ -1295,7 +1302,7 @@ S(2,()=>{ const nt=night>.35, ca=calm(), X=AX0, Y=AY0, rect=(x0,y0,x1,y1,f,lw,st
   const rx=AX(2.45), ry=AIO.y+1.95; isoEllipse(rx,ry,0,.42,nt?'#bff3f8':'#e6eef0',LIGHT); ctx.save(); ctx.strokeStyle='#1a8fa6'; isoEllipse(rx,ry,0,.3,null,LIGHT); ctx.restore();
   for(let i=0;i<3;i++){ const a=i*Math.PI*2/3-Math.PI/2, q=P(rx+.3*Math.cos(a),ry+.3*Math.sin(a),0); ctx.beginPath(); ctx.arc(q[0],q[1],1.6,0,7); ctx.fillStyle=AIL[AIK[i]].c; ctx.fill(); } });
 lampPost(AX(2.95),AIO.y-1.5);
-const AI_FONT=()=>8*Math.max(1,.8/cam.z);
+const AI_FONT=()=>Math.min(8*Math.max(1,.8/cam.z),11/cam.z);   // at most 8 world px and, zoomed in, at most 11 screen px; the keep-clear rect is the 8 px one so it always covers the drawn tag
 function aiFigDraw(f){ const L=AIL[f.lane], s=P(f.x,f.y,0), bob=f.moving?Math.abs(Math.sin(f.ph))*1.6:0, X=s[0], Y=s[1]-bob;
   ctx.globalAlpha=Math.max(0,Math.min(1,f.a)); ctx.fillStyle='rgba(31,43,58,.13)'; ctx.beginPath(); ctx.ellipse(s[0],s[1],4,1.8,0,0,7); ctx.fill();
   ctx.lineWidth=LIGHT; ctx.beginPath(); ctx.moveTo(X-2.8,Y-.5); ctx.lineTo(X+2.8,Y-.5); ctx.lineTo(X+1.9,Y-8); ctx.lineTo(X-1.9,Y-8); ctx.closePath(); ctx.fillStyle=f.col; ctx.fill(); ctx.stroke();
@@ -2426,6 +2433,10 @@ function aiFrame(){ const hd=$('head').getBoundingClientRect(), fd=$('feed').get
   const top=hd.bottom+8, bot=fd.bottom-Math.max(fd.height,130)-8, LBL=AI_LBL_PX, a=P(AX0(32.15),AY0(21.05),(AI_B.labelZ||9.45)+.55)[1], c=P(AX(AIA.badge.tts),AIL.tts.y,.15)[1]+5.5;
   const z=Math.max(.5,Math.min(.9,(bot-top-LBL)/(c-a))), sx=270, sy=a+(H/2-(top+LBL))/z;
   return {x:(sx/24+sy/12)/2, y:(sy/12-sx/24)/2, z}; }
+/* Phone "AI Company" jump: z 1.05 so the +n badges (z >= .8) show; plaza centred horizontally in the free area, the lowest TTS badge 12 px above the live feed. The tower top may go under the title card. */
+function aiJump(){ const fd=$('feed').getBoundingClientRect(); if(!(fd.height>0&&H>0)) return aiFrame();
+  const z=1.05, bot=fd.bottom-Math.max(fd.height,130)-12, c=P(AX(AIA.badge.tts),AIL.tts.y,.15)[1]+5.5, sy=c-(bot-H/2)/z, sx=P(33.4,AIO.y,0)[0];
+  return {x:(sx/24+sy/12)/2, y:(sy/12-sx/24)/2, z}; }
 const AI_LBL_PX=16;   // screen px from the label top down to its anchor (the label is 16 px tall and sits on the anchor)
 if(W<760){ const f=aiFrame(); cam.x=f.x; cam.y=f.y; cam.z=f.z; }
 /* ---------- highlights: the few events worth looking at, pinned above the feed and clickable ---------- */
@@ -2513,7 +2524,7 @@ after(rnd(95,150),disaster);
 after(rnd(25,40),crash);
 { spawn(17.35,44.15,{ox:0,oy:0,hold:true,color:'#e58fb0',hat:'beret'}); const ph=spawn(17.35,45.1,{ox:0,oy:0,hold:true,color:'#3c4654',hat:'cap',carry:'camera',next:3}); ph.tick=(b,dt)=>{ b.next-=dt; if(b.next<=0){ b.next=rnd(2.5,6); pop(17.35,44.15,.7,null,'#fbfcfa'); } }; }
 $('hl').onclick=()=>{ if(HL[hlI]) hlGo(HL[hlI]); };
-for(const d of districts){ const b=document.createElement('button'); if(d.tid) b.dataset.testid=d.tid; const i=document.createElement('i'); i.style.background=d.c; b.append(i,document.createTextNode(d.name)); b.onclick=()=>{ if(W<760&&d.name==='AI Company'){ flyTo=aiFrame(); return; } flyTo={x:d.at[0],y:d.at[1],z:Math.max(cam.z,W<760?1.05:1.25)}; }; $('jump').append(b); }
+for(const d of districts){ const b=document.createElement('button'); if(d.tid) b.dataset.testid=d.tid; const i=document.createElement('i'); i.style.background=d.c; b.append(i,document.createTextNode(d.name)); b.onclick=()=>{ if(W<760&&d.name==='AI Company'){ flyTo=aiJump(); return; } flyTo={x:d.at[0],y:d.at[1],z:Math.max(cam.z,W<760?1.05:1.25)}; }; $('jump').append(b); }
 $('zi').onclick=()=>{ cam.z=Math.min(3,cam.z*1.25); }; $('zo').onclick=()=>{ cam.z=Math.max(.3,cam.z/1.25); };
 
 let sel=null;
@@ -2532,8 +2543,7 @@ function hit(mx,my){ const [wx,wy]=toWorld(mx,my); let best=null,bk=-9;
     if(wx>=U[0]-pad&&wx<=U[0]+U[2]+pad&&wy>=U[1]-pad&&wy<=U[1]+U[3]+pad)
       for(const o of LABEL_HARD){ if(cam.z<o.minZ) continue; const r=o.r; if(wx>=r[0]-pad&&wx<=r[0]+r[2]+pad&&wy>=r[1]-pad&&wy<=r[1]+r[3]+pad) return AI_B; } }
   for(const b of buildings){ if(b.nohit) continue; let inside=false;
-    if(b.hitBoxes){ for(const [bx,by,bw,bd,z0,z1] of b.hitBoxes){ let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const dx of [0,bw]) for(const dy of [0,bd]) for(const z of [z0,z1]){ const s=P(bx+dx,by+dy,z); x0=Math.min(x0,s[0]); x1=Math.max(x1,s[0]); y0=Math.min(y0,s[1]); y1=Math.max(y1,s[1]); }
-        if(wx>=x0&&wx<=x1&&wy>=y0&&wy<=y1){ inside=true; break; } } }   // a building with hitBoxes tests only those parts, not its bounding box
+    if(b.hitBoxes){ for(const hb of b.hitBoxes){ if(inHull(boxHull(hb),wx,wy)){ inside=true; break; } } }   // a building with hitBoxes tests only those parts, not its bounding box
     else { let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const dx of [0,b.w]) for(const dy of [0,b.d]) for(const z of [0,b.h||1.5]){ const s=P(b.x+dx,b.y+dy,z); x0=Math.min(x0,s[0]); x1=Math.max(x1,s[0]); y0=Math.min(y0,s[1]); y1=Math.max(y1,s[1]); }
       inside=wx>=x0&&wx<=x1&&wy>=y0&&wy<=y1; }
     if(inside){ const k=b.hitKey??(b.cx+b.cy); if(k>bk){bk=k;best=b;} } } return best; }
