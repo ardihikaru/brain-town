@@ -1149,6 +1149,14 @@ buildings.push({id:'forest',name:'Haunted Forest',label:true,district:'North Row
 for(let i=0;i<10;i++){ const x=30+lay()*13, y=2.6+lay()*4.2; if(Math.hypot(x-LAG[0],y-LAG[1])>3.5&&!(x>41.6&&x<43.8&&y>2.6&&y<4.7)&&!(x>29.4&&x<33.6&&y<8)) tree(x,y,'palm'); }
 for(let i=0;i<14;i++) tree(31.6+lay()*3.7,42.6+lay()*3.8,'round');
 for(let i=0;i<8;i++) tree(18.6+lay()*9.5,37.12+lay()*.3,'round');
+/* Castle Garden: the old AI site, a formal lawn with crossing paths, four hedge beds, a fountain, two benches and four palms (no label, no building record) */
+patches.push([30.0,1.6,3.2,5.8,'#e4efd6'],[31.35,1.6,.5,5.8,'#efe8d8'],[30.0,4.25,3.2,.5,'#efe8d8']);
+for(const [x,y] of [[30.25,1.85],[32.0,1.85],[30.25,5.15],[32.0,5.15]]) S(x+.475+y+1+.1,()=>{ box(x,y,.95,2.0,0,.14,pal('#b9d4a8'),LIGHT);
+  ['#e58fb0','#dcae45','#c8472f','#fbfcfa','#9a7fc0','#e58fb0'].forEach((c,i)=>{ const q=P(x+.2+(i%2)*.55,y+.3+Math.floor(i/2)*.7+(i%2)*.18,.14); ctx.beginPath(); ctx.arc(q[0],q[1],1.5,0,7); ctx.fillStyle=c; ctx.fill(); ctx.lineWidth=LIGHT*.7; ctx.stroke(); }); });
+S(31.6+4.5,()=>{ isoEllipse(31.6,4.5,0,.5,'#e8e6df'); isoEllipse(31.6,4.5,.12,.38,WATER,LIGHT); seg([31.6,4.5,.12],[31.6,4.5,.55],HEAVY); });
+bench(30.45,3.95); bench(32.25,3.95);
+for(const [x,y] of [[30.15,1.75],[33.05,1.75],[30.15,7.25],[33.05,7.25]]) tree(x,y,'palm');
+
 /* Lagoon Resort: a turquoise lagoon with a sand beach, overwater bungalows, a tiki bar, loungers, a sailing boat and a helipad */
 for(const [x,y] of [[33.7,3.2],[34.1,6.5],[40.5,2.9],[40.9,6.4],[35.6,7.75],[38.9,7.8],[41.6,5.2],[36.4,1.3],[33.5,4.9]]) tree(x,y,'palm');
 function thatch(x,y,w,d,z,h){ const c=pal('#c2a25f'), r=frustum(x,y,w,d,z,h,Math.min(w,d)/2-.02,c,.1); for(let k=1;k<4;k++){ seg([x-.1+k*(w+.2)/4,y+d+.1,z],[x+w/2,y+d/2+.02,z+h],LIGHT*.8); seg([x+w+.1,y-.1+k*(d+.2)/4,z],[x+w/2+.02,y+d/2,z+h],LIGHT*.8); } }
