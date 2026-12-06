@@ -211,6 +211,30 @@ test.describe('town · AI Company', () => {
     },
   );
 
+  test(
+    'a live start 29 min old is in progress and expires 30 min after its own time, as after a reload (TC-TOWN-102)',
+    { tag: [Tag.regression] },
+    async ({ town, apiContextFor, adminApi, cleanup }) => {
+      // The page's own clock is faked (Playwright page.clock) so 30 minutes pass without waiting.
+      await town.home.installClock(new Date());
+      await openPlaza(town, { apiContextFor, adminApi, cleanup });
+      const old = buildRequestParts('ai');
+
+      await town.home.emitPublic([buildAiStarted(old, { at: minutesAgo(29) })]);
+
+      await expect.poll(async () => (await town.home.ai()).lanes.ai.requests).toEqual([old.request]);
+
+      // 29.5 minutes after its own `at`: still inside the window, however many prune passes ran.
+      await town.home.fastForwardClock(30_000);
+      await town.home.nextFrames(2);
+      expect((await town.home.ai()).lanes.ai.requests).toEqual([old.request]);
+
+      // 30.5 minutes after its own `at`: past the window, so the next prune removes it.
+      await town.home.fastForwardClock(60_000);
+      await expect.poll(async () => (await town.home.ai()).lanes.ai.requests).toEqual([]);
+    },
+  );
+
   test.describe('plaza motion and badge', () => {
     // The town starts paused under prefers-reduced-motion; these tests need it running unless they pause it themselves.
     test.use({ reducedMotion: 'no-preference' });
