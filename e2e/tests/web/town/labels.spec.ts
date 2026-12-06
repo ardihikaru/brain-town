@@ -8,7 +8,7 @@ import {
   buildRequestParts,
   type AiService,
 } from '@data/factories/ai-company.factory';
-import type { LabelsSnapshot } from '@web/town/pages/town.page';
+import type { LabelHeights, LabelsSnapshot } from '@web/town/pages/town.page';
 import type { TownApp } from '@web/town/town.app';
 import { Tag } from '@utils/tags';
 
@@ -45,6 +45,12 @@ async function fillPlaza(town: TownApp): Promise<void> {
     await expect.poll(async () => (await town.home.ai()).lanes[lane].inProgress).toBeGreaterThanOrEqual(9);
   }
   await expect.poll(async () => (await town.home.ai()).tags.some((t) => t.text === '1.5 s')).toBe(true);
+}
+
+/** The "bur" and "ai" labels: neighbours since the AI Company moved to the centre block. */
+function bureauAndAi(snapshot: LabelsSnapshot) {
+  const byId = new Map(snapshot.labels.map((l) => [l.id, l]));
+  return { bur: byId.get('bur'), ai: byId.get('ai') };
 }
 
 function visible(snapshot: LabelsSnapshot) {
@@ -100,26 +106,54 @@ test.describe('town · building labels', () => {
     },
   );
 
-  test(
-    'the Instagram and TikTok labels move away from the plaza instead of vanishing (TC-TOWN-096)',
-    { tag: [Tag.regression] },
-    async ({ town, apiContextFor, adminApi, cleanup }) => {
-      await openPausedTown(town, { apiContextFor, adminApi, cleanup });
-      await fillPlaza(town);
-      await town.home.zoomToMinimum();
-
-      for (const steps of [3, 2]) {
+  for (const steps of [3, 5]) {
+    test(
+      `the Article Bureau and AI Company labels stay on their home slot without touching at zoom step ${steps} (TC-TOWN-096)`,
+      { tag: [Tag.regression] },
+      async ({ town, apiContextFor, adminApi, cleanup }) => {
+        await openPausedTown(town, { apiContextFor, adminApi, cleanup });
+        await fillPlaza(town);
+        await town.home.zoomToMinimum();
         await town.home.zoomInBy(steps);
         await town.home.expectLabelsSettled();
+
         const snapshot = await town.home.labels();
-        const byId = new Map(snapshot.labels.map((l) => [l.id, l]));
-        for (const id of ['ig', 'tt']) {
-          expect(byId.get(id)?.alpha, `${id} alpha at ${snapshot.zoom}`).toBeGreaterThan(0.02);
+        const { bur, ai } = bureauAndAi(snapshot);
+        expect(bur, `bur label at zoom ${snapshot.zoom}`).toBeDefined();
+        expect(ai, `ai label at zoom ${snapshot.zoom}`).toBeDefined();
+        for (const label of [bur!, ai!]) {
+          expect(label.alpha, `${label.id} alpha at ${snapshot.zoom}`).toBeGreaterThan(0.02);
+          expect(label.slot, `${label.id} slot at ${snapshot.zoom}`).toBe('home');
         }
-        expect(byId.get('ig')).toMatchObject({ slot: 'facade', leader: null });
-      }
-    },
-  );
+        expect(intersects(bur!.rect, ai!.rect), `bur vs ai rects at ${snapshot.zoom}`).toBe(false);
+      },
+    );
+  }
+
+  test.describe('phone default view', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test(
+      'the Article Bureau and AI Company labels stay on their home slot without touching at the phone default (TC-TOWN-096)',
+      { tag: [Tag.regression] },
+      async ({ town, apiContextFor, adminApi, cleanup }) => {
+        await openPausedTown(town, { apiContextFor, adminApi, cleanup });
+        await fillPlaza(town);
+        await town.home.expectLabelsSettled();
+
+        const snapshot = await town.home.labels();
+        expect(snapshot.zoom, 'the phone default camera zoom').toBeCloseTo(0.5, 2);
+        const { bur, ai } = bureauAndAi(snapshot);
+        expect(bur, 'bur label').toBeDefined();
+        expect(ai, 'ai label').toBeDefined();
+        for (const label of [bur!, ai!]) {
+          expect(label.alpha, `${label.id} alpha`).toBeGreaterThan(0.02);
+          expect(label.slot, `${label.id} slot`).toBe('home');
+        }
+        expect(intersects(bur!.rect, ai!.rect), 'bur vs ai rects').toBe(false);
+      },
+    );
+  });
 
   test(
     'clicking an AI queue slot or the desk opens the AI Company card (TC-TOWN-097)',
@@ -145,18 +179,23 @@ test.describe('town · building labels', () => {
   );
 
   test(
-    'labels away from the plaza keep their slot and place when the queues fill (TC-TOWN-098)',
+    'labels away from the AI label and its neighbour keep their slot and place when the queues fill (TC-TOWN-098)',
     { tag: [Tag.regression] },
     async ({ town, apiContextFor, adminApi, cleanup }) => {
       await openPausedTown(town, { apiContextFor, adminApi, cleanup });
       await town.home.zoomToMinimum();
       await town.home.zoomInBy(5);
       await town.home.expectLabelsSettled();
-      // Social Row labels (fb, ig, tt, qa) may yield to the plaza by design; the AI label itself carries live lane text.
-      const near = new Set(['ig', 'tt', 'fb', 'qa', 'ai']);
+      // The AI label carries live lane text and the Article Bureau label is its neighbour, so both may move by design;
+      // the Social Row (fb, ig, tt, qa) no longer borders the plaza and must stay exactly where it is.
+      const near = new Set(['ai', 'bur']);
       const far = (s: LabelsSnapshot) => s.labels.filter((l) => !near.has(l.id));
       const before = far(await town.home.labels());
       expect(before.length).toBeGreaterThan(0);
+      expect(
+        before.map((l) => l.id),
+        'the Social Row labels are among the ones that must stay put',
+      ).toEqual(expect.arrayContaining(['ig', 'tt']));
 
       await fillPlaza(town);
       await town.home.expectLabelsSettled();
@@ -170,6 +209,88 @@ test.describe('town · building labels', () => {
           expect(Math.abs(now!.rect[i]! - label.rect[i]!), `${label.id} rect[${i}]`).toBeLessThanOrEqual(0.5);
         }
       }
+    },
+  );
+
+  test(
+    'every label keeps a 16 px CSS height on each frame after a zoom step, also while it fades out of its old slot (TC-TOWN-101)',
+    { tag: [Tag.regression] },
+    async ({ town, apiContextFor, adminApi, cleanup }) => {
+      await openPausedTown(town, { apiContextFor, adminApi, cleanup });
+      await fillPlaza(town);
+      await town.home.zoomToMinimum();
+      await town.home.expectLabelsSettled();
+
+      // Out to 0.3 and in again step by step: some step moves labels between slots, which makes them fade.
+      const directions = [...Array<'in'>(8).fill('in'), ...Array<'out'>(8).fill('out')];
+      const samples: LabelHeights[] = [];
+      for (const direction of directions) {
+        samples.push(await town.home.zoomStepAndSample(direction, 90));
+      }
+
+      expect(
+        samples.some((s) => s.fadingSeen),
+        'at least one label was seen fading, otherwise this proves nothing',
+      ).toBe(true);
+      for (const sample of samples) {
+        for (const { id, fading, height } of sample.heights) {
+          expect(Math.abs(height - 16), `${id} (fading ${fading}) height at zoom ${sample.zoom}`).toBeLessThanOrEqual(
+            0.5,
+          );
+        }
+      }
+    },
+  );
+
+  test(
+    'the AI Company slots are in the default desktop view; clicking one opens its card (TC-TOWN-103)',
+    { tag: [Tag.regression] },
+    async ({ town, apiContextFor, adminApi, cleanup }) => {
+      await openPausedTown(town, { apiContextFor, adminApi, cleanup });
+      await fillPlaza(town);
+      await town.home.hideFeed();
+      await town.home.expectLabelsSettled();
+      const canvas = await town.home.canvasSize();
+
+      const slot = (await town.home.labels()).obstacles.find((o) => o.id === 'ai-slot-stt-0');
+
+      expect(slot, 'ai-slot-stt-0').toBeDefined();
+      const [x, y, w, h] = slot!.rect;
+      expect(x, 'slot inside the canvas (left)').toBeGreaterThanOrEqual(0);
+      expect(y, 'slot inside the canvas (top)').toBeGreaterThanOrEqual(0);
+      expect(x + w, 'slot inside the canvas (right)').toBeLessThanOrEqual(canvas.width);
+      expect(y + h, 'slot inside the canvas (bottom)').toBeLessThanOrEqual(canvas.height);
+      await town.home.clickCanvasAt(x + w / 2, y + h / 2);
+      await expect(town.home.cardTitle).toHaveText('AI Company');
+    },
+  );
+
+  test(
+    'the AI Company jump button brings the whole plaza into view (TC-TOWN-103)',
+    { tag: [Tag.regression] },
+    async ({ town, apiContextFor, adminApi, cleanup }) => {
+      await openPausedTown(town, { apiContextFor, adminApi, cleanup });
+      await fillPlaza(town);
+      await town.home.zoomToMinimum();
+      await town.home.expectLabelsSettled();
+      const canvas = await town.home.canvasSize();
+
+      await town.home.jumpAi.click();
+
+      await expect
+        .poll(
+          async () => {
+            const slots = (await town.home.labels()).obstacles.filter((o) => o.id.startsWith('ai-slot-'));
+            return {
+              count: slots.length,
+              inside: slots.every(
+                ({ rect: [x, y, w, h] }) => x >= 0 && y >= 0 && x + w <= canvas.width && y + h <= canvas.height,
+              ),
+            };
+          },
+          { message: 'every AI slot obstacle is inside the canvas after the jump' },
+        )
+        .toEqual({ count: 24, inside: true });
     },
   );
 });
