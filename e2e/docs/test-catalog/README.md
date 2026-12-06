@@ -15,12 +15,12 @@ counts as automated: it passes while the bug exists and turns red when the bug i
 | ------------------------------------------------------------- | ----: | --: | --: | --------: | ------: | ------: | ----------: | ---: | ----------: |
 | [Admin API (admin)](admin.md)                                 |    52 |  29 |  23 |        51 |       0 |       0 |           1 |    0 |         98% |
 | [Feed puller (feed)](feed.md)                                 |     5 |   2 |   3 |         3 |       0 |       1 |           0 |    1 |         60% |
-| [Ingest (ingest)](ingest.md)                                  |    62 |  32 |  30 |        62 |       0 |       0 |           0 |    0 |        100% |
-| [mfardiansyah.id integration (integrations)](integrations.md) |    67 |  33 |  34 |        64 |       0 |       0 |           3 |    0 |         96% |
-| [Event streams (stream)](stream.md)                           |    34 |  28 |   6 |        33 |       0 |       0 |           0 |    1 |         97% |
-| [Back-office (web)](web-backoffice.md)                        |    71 |  59 |  12 |        71 |       0 |       0 |           0 |    0 |        100% |
+| [Ingest (ingest)](ingest.md)                                  |    70 |  36 |  34 |        70 |       0 |       0 |           0 |    0 |        100% |
+| [mfardiansyah.id integration (integrations)](integrations.md) |   109 |  51 |  58 |       106 |       0 |       0 |           3 |    0 |         97% |
+| [Event streams (stream)](stream.md)                           |    39 |  32 |   7 |        38 |       0 |       0 |           0 |    1 |         97% |
+| [Back-office (web)](web-backoffice.md)                        |    75 |  62 |  13 |        75 |       0 |       0 |           0 |    0 |        100% |
 | [Town (web)](web-town.md)                                     |    29 |  25 |   4 |        29 |       0 |       0 |           0 |    0 |        100% |
-| **Total**                                                     |   320 | 208 | 112 |       313 |       0 |       1 |           4 |    2 |         98% |
+| **Total**                                                     |   379 | 237 | 142 |       372 |       0 |       1 |           4 |    2 |         98% |
 
 <!-- coverage:end -->
 

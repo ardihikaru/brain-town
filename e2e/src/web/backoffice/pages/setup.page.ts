@@ -45,6 +45,13 @@ export class SetupPage extends BasePage {
 
   /** The Animora env blocks (naskah-to-video and server) and the optional public feed field. */
   readonly animoraEnv = this.page.getByTestId('su-animora-env');
+  /** The AI Company env blocks: all three, and the block of one service. */
+  readonly aiEnv = this.page.getByTestId('su-ai-env');
+  aiEnvOf(service: 'ai' | 'stt' | 'tts') {
+    return this.page.getByTestId(`su-ai-env-${service}`);
+  }
+  readonly aiCurl = this.page.getByTestId('su-ai-curl');
+
   readonly feed = this.page.getByTestId('su-feed');
   readonly feedSave = this.page.getByTestId('su-feed-save');
   readonly feedError = this.page.getByTestId('su-feed-error');

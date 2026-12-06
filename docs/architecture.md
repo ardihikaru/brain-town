@@ -15,6 +15,7 @@
 | A published article or illustration | A courier walking to the press or the pendopo |
 | A test run | A QA bot stepping through the QA Lab |
 | A video pipeline (Animora) | Work moving through the Video Generator, then to the YouTube, Facebook, Instagram or TikTok company |
+| An AI/STT/TTS request (AI Company) | A person queuing at the AI Company: waiting, then processing, then done |
 | A site visit | A traveller arriving from the visitor's country |
 
 The town **only reacts to events**. Nothing in it is polled, and nothing is invented except
@@ -24,9 +25,9 @@ animation detail (who a visitor looks like, the route they take, how long they s
 
 ```
             ┌──────────────────── platforms ─────────────────────┐
-            │ GAOS · QA Tool · mfardiansyah.id · Animora · yours │
+            │ GAOS · QA Tool · mfardiansyah.id · Animora · AI Company · yours │
             └──────┬──────────────┬─────────────┬──────────┬─────┘
-     POST /ingest/gaos/<id>  /ingest/qa/<id>  /ingest/site/<id>  /ingest/animora/<id>   (Bearer bt_live_…)
+     POST /ingest/gaos/<id>  /ingest/qa/<id>  /ingest/site/<id>  /ingest/animora/<id>  /ingest/ai/<id>   (Bearer bt_live_…)
      POST /ingest/github/<id>                                     (X-Hub-Signature-256)
      POST /ingest/gitlab/<id>                                     (X-Gitlab-Token)
                    ▼
@@ -73,6 +74,10 @@ animation detail (who a visitor looks like, the route they take, how long they s
 - **Animora receiver** (`/ingest/animora/<id>`). One integration per Animora deployment, shared by its two senders.
   It keeps only an allowlist of `data` fields per type and rebuilds the stored event with `product: "@animora-video"` (its own key, so a GitHub repo called animora is never confused with it).
   Contract: [`integrations/animora.md`](integrations/animora.md).
+- **AI Company receiver** (`/ingest/ai/<id>`). One integration per deployment, shared by the three senders (ai-manager,
+  stt-manager, tts-manager). It keeps only an allowlist of `data` fields for `ai.request.started` and `ai.request.finished`
+  and rebuilds the stored event with `product: "@ai-company"`. No feed puller (push only).
+  Contract: [`integrations/ai-company.md`](integrations/ai-company.md).
 - **Feed puller** (`backend/internal/feed`). Every `FEED_PULL_INTERVAL_SECONDS` (default 300) it pulls the JSON Feed 1.1 of each `site` or `animora` integration that has a `feedUrl` and records new items, deduped against pushes by item id: `article.published` for `site`, `video.published` for `animora` (items without a valid `_animora.vendor` are skipped).
 - **ArcadeDB.** A graph database (HTTP API on port 2480). Products, tasks, runs, integrations
   and events become vertices and edges, which fits "who did what to which product". A GitHub integration is one per
@@ -90,7 +95,7 @@ Every event has the same envelope:
 The types the town understands today are listed in the `EVENT BUS` comment at the top of the
 town's script. They include `article.*`, `illustration.published`, `magazine.printed`,
 `video.*`, `issue.*`, `task.*`, `pr.*`, `qa.run.*`, `qa.step`, `imago.*` and `site.visit`, plus
-the GitHub types `ci.run`, `repo.*`, `ref.*` and `discussion.*` and the Animora type `channel.connected`. The
+the GitHub types `ci.run`, `repo.*`, `ref.*` and `discussion.*` the Animora type `channel.connected` and `ai.request.started` / `ai.request.finished` (AI Company). The
 per-platform contracts are in [`integrations/`](integrations/).
 
 ## Design rules

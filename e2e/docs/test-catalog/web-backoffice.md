@@ -16,6 +16,7 @@
 - **US-BO-10** — As the admin I want the event log, the orgs table and the products table paged (5 rows by default) so that long lists stay readable.
 - **US-BO-11** — As the admin I want a Code hosting section with a GitLab add form, a setup guide dialog and a setup page so that I can connect GitLab project webhooks without guessing.
 - **US-BO-12** — As the admin I want to delete an integration from its card, owner page or setup page, after a confirm, so that a retired sender stops working at once.
+- **US-BO-13** — As the admin I want to add the AI Company integration and copy its three service env blocks from the setup page.
 
 ## Test cases
 
@@ -100,3 +101,5 @@ One row per test case. `Done` is ☑ exactly when Status is `automated`. Scenari
 | ☑ | TC-BO-111 | US-BO-12 | Given a QA card, when Delete is dismissed in the confirm, then no request is sent, the card stays and the integration still exists and accepts its token | - | E2E | P1 | automated | `tests/web/backoffice/integration-delete.spec.ts` |
 | ☑ | TC-BO-112 | US-BO-12 | Given a setup page, when Delete is confirmed, then the page ends on #integrations with the toast and the card is gone | + | E2E | P1 | automated | `tests/web/backoffice/integration-delete.spec.ts` |
 | ☑ | TC-BO-113 | US-BO-12 | Given a GitHub owner with a working webhook, when Delete is confirmed on its owner page, then the confirm mentions the webhook URL and secret and 401, the page ends on #integrations, the owner card is gone and a signed delivery gets 401 | + | E2E | P1 | automated | `tests/web/backoffice/integration-delete.spec.ts` |
+| ☑ | TC-BO-120 | US-BO-13 | Given the add card, when AI Company is pressed, then an ai integration is created and its setup page shows the env block of each of the three services without the token, the curl example and the 401 row marked not sent | + | E2E | P0 | automated | `tests/web/backoffice/ai-company.spec.ts` |
+| ☑ | TC-BO-121 | US-BO-13 | Given an ai integration, when Integrations opens, then its card shows the services it is shared by | + | E2E | P1 | automated | `tests/web/backoffice/ai-company.spec.ts` |

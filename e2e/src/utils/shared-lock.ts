@@ -40,3 +40,5 @@ export const lockSettings = (): Promise<() => Promise<void>> => lockShared('sett
 export const lockAnimoraVideoProduct = (): Promise<() => Promise<void>> => lockShared('animora-video-product');
 /** The GitHub product "animora" (a repo named like the platform) is shared by every spec that uses that repo name. */
 export const lockGithubAnimoraProduct = (): Promise<() => Promise<void>> => lockShared('github-animora-product');
+/** The product "@ai-company" is shared by every AI Company integration; its visibility decides whether provider and model are masked. */
+export const lockAiCompanyProduct = (): Promise<() => Promise<void>> => lockShared('ai-company-product');

@@ -32,7 +32,7 @@ const (
 
 type Integration struct {
 	ID             string               `json:"id"`
-	Kind           string               `json:"kind"` // github | qa | gaos | site | animora
+	Kind           string               `json:"kind"` // github | gitlab | qa | gaos | site | animora | ai
 	Name           string               `json:"name"`
 	Org            string               `json:"org,omitempty"`
 	FeedURL        string               `json:"feedUrl,omitempty"` // site or animora: JSON Feed 1.1 URL pulled by internal/feed (https)
@@ -865,7 +865,7 @@ func (st *Store) touch(org, product, name, reportedVis, kind string) {
 	if p.Name == "" && name != "" {
 		p.Name, changed = name, true
 	}
-	if label := map[string]string{"github": "GitHub", "gitlab": "GitLab", "qa": "QA", "gaos": "GAOS", "site": "Site", "animora": "Animora"}[kind]; label != "" && !slices.Contains(p.Sources, label) {
+	if label := map[string]string{"github": "GitHub", "gitlab": "GitLab", "qa": "QA", "gaos": "GAOS", "site": "Site", "animora": "Animora", "ai": "AI"}[kind]; label != "" && !slices.Contains(p.Sources, label) {
 		p.Sources, changed = append(p.Sources, label), true
 	}
 	if changed {
@@ -890,6 +890,9 @@ func defaultHall(kind string) string {
 	}
 	if kind == "animora" {
 		return "Video Studio hall"
+	}
+	if kind == "ai" {
+		return "AI Company tower"
 	}
 	return "GitHub Valley hall"
 }

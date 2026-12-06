@@ -35,6 +35,28 @@ const VideoSchema = z.object({
 });
 export type Video = z.infer<typeof VideoSchema>;
 
+const LaneSchema = z.object({
+  inProgress: z.number().int().nonnegative(),
+  atDesk: z.number().int().nonnegative(),
+  inLine: z.number().int().nonnegative(),
+  overflow: z.number().int().nonnegative(),
+  requests: z.array(z.string()),
+});
+const AiSchema = z.object({
+  source: z.enum(['sample', 'live']),
+  hydrated: z.boolean(),
+  drawn: z.number().int().nonnegative(),
+  lanes: z.object({ ai: LaneSchema, stt: LaneSchema, tts: LaneSchema }),
+  lastHour: z.object({
+    ok: z.number().int().nonnegative(),
+    error: z.number().int().nonnegative(),
+    rejected: z.number().int().nonnegative(),
+  }),
+  last: z.object({ service: z.string(), request: z.string(), status: z.string() }).passthrough().nullable(),
+});
+export type AiSnapshot = z.infer<typeof AiSchema>;
+export type AiLane = keyof AiSnapshot['lanes'];
+
 /** The town (/). It reads /events (SSE) live; `?sim=1` forces the built-in simulator. */
 export class TownPage extends BasePage {
   protected readonly path = './';
@@ -156,6 +178,22 @@ export class TownPage extends BasePage {
     });
     return VideoSchema.parse(raw);
   }
+
+  /** The AI Company part of the hook (`window.brainTown.aiSnapshot()`): lanes, last-hour counts, last finish. */
+  async ai(): Promise<AiSnapshot> {
+    const raw = await this.page.evaluate(() =>
+      (window as unknown as { brainTown: { aiSnapshot: () => unknown } }).brainTown.aiSnapshot(),
+    );
+    return AiSchema.parse(raw);
+  }
+
+  /** Waits until the live AI state exists and the silent history replay has been applied. */
+  async expectAiHydrated(): Promise<void> {
+    await expect.poll(async () => (await this.ai()).hydrated).toBe(true);
+  }
+
+  /** The "AI Company" jump button of the town's building list. */
+  readonly jumpAi = this.page.getByTestId('town-jump-ai');
 
   /** The header clock: `data-tz` is the zone, the text is "HH:MM:SS <label>". */
   readonly clock = this.page.getByTestId('town-clock');

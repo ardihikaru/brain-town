@@ -28,7 +28,7 @@ type Resolver interface {
 }
 
 // sensitive data fields removed when the event is about a hidden org or product.
-var sensitive = []string{"title", "url", "reason", "step", "spec", "steps", "ref", "label", "branch", "workflow", "check", "channel", "concept", "account", "prompt", "script", "failure"}
+var sensitive = []string{"title", "url", "reason", "step", "spec", "steps", "ref", "label", "branch", "workflow", "check", "channel", "concept", "account", "prompt", "script", "failure", "provider", "model", "caller", "text"}
 
 // PublicOrgName is the one place that decides how an org is named in public output.
 func PublicOrgName(o store.Org) string {
@@ -320,6 +320,9 @@ func Town(r Resolver, orgs []store.Org, products []store.Product, integrations [
 	byOrg := map[string]map[string]*acc{}
 	unowned := map[string]*acc{}
 	for _, p := range products {
+		if slices.Contains(p.Sources, "AI") && !slices.Contains(p.Sources, "GitHub") && !slices.Contains(p.Sources, "GitLab") {
+			continue // the AI Company is its own tower, not a GitHub Valley gate or hall
+		}
 		if slices.Contains(p.Sources, "Animora") && !slices.Contains(p.Sources, "GitHub") && !slices.Contains(p.Sources, "GitLab") {
 			continue // Animora is a video studio, not a GitHub Valley gate or hall
 		}
