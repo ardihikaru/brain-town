@@ -7,6 +7,7 @@ import {
   buildAiFinished,
   buildAiStarted,
   buildRequestParts,
+  minutesAgo,
   type AiService,
 } from '@data/factories/ai-company.factory';
 import type { AiSnapshot } from '@web/town/pages/town.page';
@@ -126,23 +127,87 @@ test.describe('town · AI Company', () => {
     'the simulator puts traffic in all three lanes, draws at most 36 figures and has the jump button (TC-TOWN-083)',
     { tag: [Tag.regression] },
     async ({ town }) => {
-      // The simulator's traffic is random: its four opening requests are rejected at once about 4% of the time (a lane
-      // can then start empty) and later requests are 5 to 11 plaza seconds apart. So the page records the lanes on every
-      // frame and the test waits until each lane has been busy, not for one lucky moment.
+      // The simulator's four opening requests are never rejected, so every load starts with all three lanes busy at once:
+      // the page records every frame and the test checks that moment, not a lucky sample.
       await town.home.recordAiTraffic();
       await town.home.gotoSimulated();
 
       await expect(town.home.jumpAi).toBeVisible();
       await expect
-        .poll(async () => Object.values((await town.home.aiTraffic()).busy).every(Boolean), {
-          message: 'every lane (ai, stt, tts) has had a request in progress',
-          // Plaza time lags wall time on a loaded runner (each frame is clamped to 50 ms) and the longest gap between
-          // two stt requests is 11 plaza seconds, so allow a multiple of that in wall time.
-          timeout: 60_000,
+        .poll(async () => (await town.home.aiTraffic()).allBusy, {
+          message: 'ai, stt and tts had a request in progress in the same frame',
+          // Guaranteed from the first frames; the budget only covers a loaded runner (16 workers) that paints the first
+          // frame late, so it is far above the happy path and far below the test timeout.
+          timeout: 30_000,
         })
         .toBe(true);
+      expect(Object.values((await town.home.aiTraffic()).busy).every(Boolean)).toBe(true);
       expect((await town.home.aiTraffic()).maxDrawn).toBeLessThanOrEqual(36);
       expect((await town.home.ai()).source).toBe('sample');
+    },
+  );
+
+  // Orphans: a sender that died after `started` never sends `finished`. The town drops a start whose own `at` is older
+  // than 30 min (120 min for operation "stream"), on hydration and live, and counts the last hour from finished events only.
+  // Backdated starts sort first in their lane (the hook lists the 20 oldest open requests), so they stay visible in
+  // `requests` whatever parallel tests have open, and every check is by request id, never by a global count.
+  test(
+    'orphan starts older than their window are not in progress after hydration; a stream start still is (TC-TOWN-091)',
+    { tag: [Tag.regression] },
+    async ({ town, ingestApi, integration, cleanup }) => {
+      const ai = await integration('ai');
+      const chat = buildRequestParts('ai');
+      const streamInside = buildRequestParts('ai', { operation: 'stream' });
+      const streamOutside = buildRequestParts('ai', { operation: 'stream' });
+      const speech = buildRequestParts('tts');
+      const orphans = [
+        { parts: chat, minutes: 45 },
+        { parts: streamInside, minutes: 45 },
+        { parts: streamOutside, minutes: 125 },
+        { parts: speech, minutes: 45 },
+      ];
+      for (const { parts, minutes } of orphans) {
+        await expectStatus(
+          await ingestApi.send(ai.ingestPath, buildAiStarted(parts, { at: minutesAgo(minutes) }), { token: ai.token }),
+          202,
+        );
+        cleanup.add(async () => {
+          await ingestApi.send(ai.ingestPath, buildAiFinished(parts), { token: ai.token });
+        });
+      }
+
+      await town.home.goto();
+
+      await town.home.expectAiHydrated();
+      const snapshot = await town.home.ai();
+      expect(snapshot.lanes.ai.requests).toContain(streamInside.request);
+      expect(snapshot.lanes.ai.requests).not.toContain(chat.request);
+      expect(snapshot.lanes.ai.requests).not.toContain(streamOutside.request);
+      expect(snapshot.lanes.tts.requests).not.toContain(speech.request);
+    },
+  );
+
+  test(
+    'orphan starts sent live are ignored the same way and leave the last-hour counts alone (TC-TOWN-092)',
+    { tag: [Tag.regression] },
+    async ({ town, apiContextFor, adminApi, cleanup }) => {
+      await openPlaza(town, { apiContextFor, adminApi, cleanup });
+      const before = (await town.home.ai()).lastHour;
+      const chat = buildRequestParts('ai');
+      const streamInside = buildRequestParts('ai', { operation: 'stream' });
+      const streamOutside = buildRequestParts('ai', { operation: 'stream' });
+
+      await town.home.emitPublic([
+        buildAiStarted(chat, { at: minutesAgo(45) }),
+        buildAiStarted(streamInside, { at: minutesAgo(45) }),
+        buildAiStarted(streamOutside, { at: minutesAgo(125) }),
+      ]);
+
+      // The isolated town only has these events, so the lane holds exactly the stream start inside its 2 h window.
+      await expect.poll(async () => (await town.home.ai()).lanes.ai.requests).toEqual([streamInside.request]);
+      const after = await town.home.ai();
+      expect(after.lanes.ai.inProgress).toBe(1);
+      expect(after.lastHour).toEqual(before);
     },
   );
 

@@ -35,6 +35,11 @@ function now(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
+/** An ISO timestamp `minutes` in the past, to backdate an event's `at`. */
+export function minutesAgo(minutes: number): string {
+  return new Date(Date.now() - minutes * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
 type Override = Partial<Omit<AiEnvelope, 'data'>> & { data?: Record<string, unknown> };
 
 /** `ai.request.started`: id `ai-<service>-<request>-s`. */

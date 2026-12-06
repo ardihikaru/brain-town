@@ -80,6 +80,8 @@ const AiSchema = z.object({
 const AiTrafficSchema = z.object({
   frames: z.number().int().nonnegative(),
   busy: z.object({ ai: z.boolean(), stt: z.boolean(), tts: z.boolean() }),
+  /** True once a single frame had a request in progress in ai, stt and tts at the same time. */
+  allBusy: z.boolean(),
   maxDrawn: z.number().int().nonnegative(),
 });
 export type AiSnapshot = z.infer<typeof AiSchema>;
@@ -246,9 +248,9 @@ export class TownPage extends BasePage {
       type Hook = { aiSnapshot: () => { drawn: number; lanes: Record<string, { inProgress: number }> } };
       const w = window as unknown as {
         brainTown?: Hook;
-        __aiTraffic: { frames: number; busy: Record<string, boolean>; maxDrawn: number };
+        __aiTraffic: { frames: number; busy: Record<string, boolean>; allBusy: boolean; maxDrawn: number };
       };
-      w.__aiTraffic = { frames: 0, busy: { ai: false, stt: false, tts: false }, maxDrawn: 0 };
+      w.__aiTraffic = { frames: 0, busy: { ai: false, stt: false, tts: false }, allBusy: false, maxDrawn: 0 };
       const sample = () => {
         if (w.brainTown) {
           const { lanes, drawn } = w.brainTown.aiSnapshot();
@@ -257,6 +259,7 @@ export class TownPage extends BasePage {
           for (const [lane, { inProgress }] of Object.entries(lanes)) {
             if (inProgress > 0) w.__aiTraffic.busy[lane] = true;
           }
+          if (Object.values(lanes).every((l) => l.inProgress > 0)) w.__aiTraffic.allBusy = true;
         }
         requestAnimationFrame(sample);
       };
@@ -264,7 +267,7 @@ export class TownPage extends BasePage {
     });
   }
 
-  /** What `recordAiTraffic` saw so far: frames sampled, the lanes that had a request in progress, the most figures drawn. */
+  /** What `recordAiTraffic` saw so far: frames sampled, the lanes that had a request in progress, whether all three were busy in one frame, the most figures drawn. */
   async aiTraffic(): Promise<AiTraffic> {
     return AiTrafficSchema.parse(
       await this.page.evaluate(() => (window as unknown as { __aiTraffic: unknown }).__aiTraffic),
