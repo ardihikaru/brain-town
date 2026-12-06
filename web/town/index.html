@@ -1184,7 +1184,7 @@ const AIL={ ai:{x:30.9,c:'#1a8fa6',sign:'AI', ink:'#fff',carry:'chip'},
             stt:{x:31.6,c:'#d08a2e',sign:'STT',ink:INK, carry:'wave'},
             tts:{x:32.3,c:'#b0568a',sign:'TTS',ink:'#fff',carry:'note'} };
 const AIK=['ai','stt','tts'], AIFIN={ai:31.16,stt:31.71,tts:32.26};   // fin centres on the tower's +y face
-const AI_TAGZ={ai:1.55,stt:2.4,tts:1.55}, AI_DX=.15, AI_WIN_Y=4.78, AI_LINE_Y0=5.05, AI_LINE_DY=.26, AI_BADGE_Y={ai:7.05,stt:7.45,tts:7.05}, AI_SPAWN_Y=7.25, AI_GAP_DX=.33, AI_PORTAL_Y=4.34, AI_SPEED=1.5;
+const AI_TAGZ={ai:1.55,stt:2.4,tts:1.55}, AI_DX=.15, AI_WIN_Y=4.78, AI_LINE_Y0=5.0, AI_LINE_DY=.2, AI_LINE_TAIL=AI_LINE_Y0+5*AI_LINE_DY, AI_BADGE_Y={ai:AI_LINE_TAIL+.7,stt:AI_LINE_TAIL+1.15,tts:AI_LINE_TAIL+.7}, AI_SPAWN_Y=7.25, AI_GAP_DX=.33, AI_PORTAL_Y=4.34, AI_SPEED=1.5;
 const AI_STALE=30*60e3, AI_STALE_STREAM=120*60e3, AI_SVC={ai:'AI',stt:'STT',tts:'TTS'};
 const AIDONE=new Set();   // 'service:request' that finished; a late or replayed start for them is ignored (cap 2000)
 const AIQ={live:false,hydrated:false,any:false,hourPlus:false,hl:false,seq:0,t:0,pulse:0,pruneAt:0,last:null,logAt:0,logSkip:0,logTimer:0,hc:null,hcAt:0,
