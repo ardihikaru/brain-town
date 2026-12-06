@@ -78,10 +78,14 @@ mid-way is retried by the site's minute scan (claimed Notification rows start `p
 ## Animora both-sides services
 
 `scripts/stack.sh up` also starts the Animora pieces (compose profile `animora`) when the Animora repo is found:
-`ANIMORA_REPO_DIR` (default: the sibling `animora` of the main checkout) and `ANIMORA_REF` (default `main`), from the shell
-or `env/.env.local`; the ref must carry the Brain Town emitter (`server/internal/httpapi/feed_routes.go`,
-`naskah-to-video/app/braintown.py`), else `up` warns and the both-sides specs skip. Until it is merged:
-`ANIMORA_REPO_DIR=/path/to/animora ANIMORA_REF=feat/brain-town-emitter npm run test:local -- --grep animora`.
+`ANIMORA_REPO_DIR` and `ANIMORA_REF` (default `main`), from the shell or `env/.env.local`. Without `ANIMORA_REPO_DIR`
+`up` looks for a directory named `animora` next to the main checkout and next to each of its ancestors (3 levels up) and
+takes the first git repo whose ref carries the Brain Town emitter (`server/internal/httpapi/feed_routes.go`,
+`naskah-to-video/app/braintown.py`); it prints which path and rule matched. The Animora repo is only read
+(`rev-parse`, `cat-file`, `archive`). When none is usable `up` warns with every path tried, writes
+`.stack/animora-status.json`, the both-sides specs skip with that reason, and `npm run test:local` ends with a
+`⚠ ... SKIPPED` banner. `REQUIRE_ANIMORA=1` makes `up` fail (nothing started) instead, for gating runs. Until the emitter
+is merged: `ANIMORA_REPO_DIR=/path/to/animora ANIMORA_REF=feat/brain-town-emitter npm run test:local -- --grep animora`.
 
 | Service          | Port    | What                                                                                           |
 | ---------------- | ------- | ---------------------------------------------------------------------------------------------- |
