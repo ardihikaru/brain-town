@@ -442,6 +442,29 @@ export class TownPage extends BasePage {
     return { width: box!.width, height: box!.height };
   }
 
+  /** Bottom edge of the title panel and top edge of the live feed panel, in canvas CSS px. */
+  async panelEdges(): Promise<{ titleBottom: number; feedTop: number }> {
+    const canvas = await this.canvas.boundingBox();
+    const head = await this.page.locator('#head').boundingBox();
+    const feed = await this.page.locator('#feed').boundingBox();
+    expect(canvas).not.toBeNull();
+    expect(head).not.toBeNull();
+    expect(feed).not.toBeNull();
+    return { titleBottom: head!.y + head!.height - canvas!.y, feedTop: feed!.y - canvas!.y };
+  }
+
+  /** A building record from the read-only hook `window.brainTown.building(id)`: footprint and height, or null. */
+  async building(id: string): Promise<{ id: string; x: number; y: number; w: number; d: number; h: number } | null> {
+    const raw = await this.page.evaluate(
+      (key) => (window as unknown as { brainTown: { building: (id: string) => unknown } }).brainTown.building(key),
+      id,
+    );
+    return z
+      .object({ id: z.string(), x: z.number(), y: z.number(), w: z.number(), d: z.number(), h: z.number() })
+      .nullable()
+      .parse(raw);
+  }
+
   /** A screenshot of the canvas area around the given canvas-relative rects, for the test report only. */
   async screenshotAround(rects: readonly (readonly number[])[]): Promise<Buffer> {
     const box = (await this.canvas.boundingBox())!;
