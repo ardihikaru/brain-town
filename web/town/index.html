@@ -2343,6 +2343,8 @@ function ghSnapshot(){ const o={video:videoSnapshot(),ai:aiSnapshot(),orgs:{},ha
   for(const [n,ow] of OWN) o.valley.owners[n]={type:ow.hidden?'':ow.type,host:ow.hosts.has('gitlab')?(ow.hosts.has('github')?'both':'gitlab'):'github',hidden:ow.hidden,placed:ow.plot!=null&&orgBy[n]===PLOTS[ow.plot],gate:ow.plot!=null&&orgBy[n]===PLOTS[ow.plot]?ow.plot:null,halls:[...ow.halls],over:Math.max(0,ow.repos.size-ow.halls.length)};
   return o; }
 window.brainTown={ connect(url){ return connectLive(url); }, emit:ev=>deliver({live:true,...ev}), config:CONFIG, fromPublic, snapshot:ghSnapshot, aiSnapshot, labels:labelSnapshot, callouts:calloutSnapshot,
+  /* test hook: a building's footprint as plain numbers (no names/titles), or null */
+  building(id){ const b=buildings.find(q=>q.id===id); if(!b) return null; const r=v=>Math.round(v*1000)/1000; return {id,x:r(b.x),y:r(b.y),w:r(b.w),d:r(b.d),h:r(b.h)}; },
   /* test hook: open a building detail (e.g. 'qa') and optionally a view tab (e.g. 'board') */
   openDetail(id,view,sub){ const kd=KIND[id]; if(!kd) return false; openDetail(id,sub,kd.views.some(v=>v[0]===view)?view:undefined); return true; } };
 
