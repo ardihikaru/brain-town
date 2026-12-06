@@ -1,5 +1,7 @@
 import { test, expect } from '@fixtures';
 import { expectStatus } from '@api/core/assertions';
+import { setupGithub } from '@api/rest/github/github.setup';
+import { buildGithubScope } from '@data/factories/github.factory';
 import { buildAiFinished, buildAiStarted, buildRequestParts } from '@data/factories/ai-company.factory';
 import { Tag } from '@utils/tags';
 
@@ -10,21 +12,31 @@ test.describe('town · AI Company', () => {
   test(
     'a request joins its lane on started and leaves on finished, with one feed line (TC-TOWN-080)',
     { tag: [Tag.smoke] },
-    async ({ town, ingestApi, integration }) => {
+    async ({ town, ingestApi, integration, sse, apiContextFor, adminApi, cleanup }) => {
+      // The town only leaves its sample mode once a real GitHub owner is known, so give it one.
+      const scope = buildGithubScope();
+      await setupGithub(
+        { apiContextFor, adminApi, cleanup },
+        { org: scope.org, ownerType: scope.ownerType ?? 'organization' },
+      );
       const ai = await integration('ai');
-      await town.home.goto();
-      await expect(town.home.mode).toHaveText('live SSE');
+      // Only this test's events reach the page: AI finishes of parallel specs would take the feed's one AI line per 2 s.
+      const stream = await sse.connect('public');
+      const feed = await town.home.gotoIsolated();
       await town.home.expectAiHydrated();
       const parts = buildRequestParts('ai');
       const okBefore = (await town.home.ai()).lastHour.ok;
 
-      await expectStatus(await ingestApi.send(ai.ingestPath, buildAiStarted(parts), { token: ai.token }), 202);
+      const started = buildAiStarted(parts);
+      await expectStatus(await ingestApi.send(ai.ingestPath, started, { token: ai.token }), 202);
+      feed.deliver(await stream.waitFor((e) => e.data.includes(started.id)));
 
       await expect.poll(async () => (await town.home.ai()).lanes.ai.requests).toContain(parts.request);
       expect((await town.home.ai()).lanes.ai.inProgress).toBeGreaterThan(0);
 
       const finished = buildAiFinished(parts, { data: { ...buildAiFinished(parts).data, durationMs: 1500 } });
       await expectStatus(await ingestApi.send(ai.ingestPath, finished, { token: ai.token }), 202);
+      feed.deliver(await stream.waitFor((e) => e.data.includes(finished.id)));
 
       await expect.poll(async () => (await town.home.ai()).lanes.ai.requests).not.toContain(parts.request);
       await expect.poll(async () => (await town.home.ai()).lastHour.ok).toBeGreaterThan(okBefore);
