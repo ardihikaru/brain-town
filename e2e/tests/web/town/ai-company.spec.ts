@@ -2,8 +2,46 @@ import { test, expect } from '@fixtures';
 import { expectStatus } from '@api/core/assertions';
 import { setupGithub } from '@api/rest/github/github.setup';
 import { buildGithubScope } from '@data/factories/github.factory';
-import { buildAiFinished, buildAiStarted, buildRequestParts } from '@data/factories/ai-company.factory';
+import {
+  AI_SERVICES,
+  buildAiFinished,
+  buildAiStarted,
+  buildRequestParts,
+  type AiService,
+} from '@data/factories/ai-company.factory';
+import type { AiSnapshot } from '@web/town/pages/town.page';
+import type { TownApp } from '@web/town/town.app';
 import { Tag } from '@utils/tags';
+
+type Rect = readonly [number, number, number, number];
+type Deps = Parameters<typeof setupGithub>[0];
+
+/** What must not change while the town is paused: the plaza clock and everything drawn from it. */
+function motionOf(ai: AiSnapshot) {
+  return {
+    clock: ai.clock,
+    figs: AI_SERVICES.map((lane) => ai.lanes[lane].figs),
+    out: ai.out,
+    sparks: ai.sparks,
+  };
+}
+
+function intersects(a: Rect, b: Rect): boolean {
+  return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+}
+
+/** `count` started envelopes for one lane, each with its own unique request id. */
+function startedRequests(lane: AiService, count: number) {
+  return Array.from({ length: count }, () => buildAiStarted(buildRequestParts(lane)));
+}
+
+/** The live town with an empty event stream: only the requests a test emits are in the lanes. */
+async function openPlaza(town: TownApp, deps: Deps): Promise<void> {
+  const scope = buildGithubScope();
+  await setupGithub(deps, { org: scope.org, ownerType: scope.ownerType ?? 'organization' });
+  await town.home.gotoIsolated();
+  await town.home.expectAiHydrated();
+}
 
 // The AI Company in the town: ai.request.* events from the ingest API → the town's own hook (aiSnapshot) and live feed.
 // Requests are found by their unique id, so requests of parallel tests in the same lanes never matter.
@@ -99,4 +137,190 @@ test.describe('town · AI Company', () => {
       expect((await town.home.ai()).source).toBe('sample');
     },
   );
+
+  test.describe('plaza motion and badge', () => {
+    // The town starts paused under prefers-reduced-motion; these tests need it running unless they pause it themselves.
+    test.use({ reducedMotion: 'no-preference' });
+
+    test(
+      'a paused town freezes the plaza: clock, figures, exits and sparks stay identical (TC-TOWN-084)',
+      { tag: [Tag.regression] },
+      async ({ town, apiContextFor, adminApi, cleanup }) => {
+        await openPlaza(town, { apiContextFor, adminApi, cleanup });
+        const traffic = AI_SERVICES.flatMap((lane) => startedRequests(lane, 4));
+        await town.home.emitPublic([...traffic, buildAiFinished(buildRequestParts('ai'))]);
+        // Figures walk in from the spawn point for about a second and a half: pause while they still move.
+        await expect.poll(async () => (await town.home.ai()).lanes.ai.figs.some((f) => f.moving)).toBe(true);
+
+        await town.home.pause();
+        const before = await town.home.ai();
+        const since = await town.home.wallMs();
+        await town.home.waitWallSince(since, 1000);
+        const after = await town.home.ai();
+
+        expect(before.paused).toBe(true);
+        expect(motionOf(after)).toEqual(motionOf(before));
+      },
+    );
+
+    test(
+      'a request started while paused appears at its final spot at once, without touching other lanes (TC-TOWN-085)',
+      { tag: [Tag.regression] },
+      async ({ town, apiContextFor, adminApi, cleanup }) => {
+        await openPlaza(town, { apiContextFor, adminApi, cleanup });
+        await town.home.pause();
+        await town.home.emitPublic([buildAiStarted(buildRequestParts('ai'))]);
+        await expect.poll(async () => (await town.home.ai()).lanes.ai.figs.length).toBe(1);
+        const otherBefore = (await town.home.ai()).lanes.ai;
+        const clockBefore = (await town.home.ai()).clock;
+        const parts = buildRequestParts('tts');
+
+        await town.home.emitPublic([buildAiStarted(parts)]);
+
+        await expect.poll(async () => (await town.home.ai()).lanes.tts.figs.length).toBe(1);
+        const after = await town.home.ai();
+        expect(after.lanes.tts.inProgress).toBe(1);
+        expect(after.lanes.tts.requests).toContain(parts.request);
+        expect(after.lanes.tts.figs[0]).toMatchObject({ moving: false, a: 1 });
+        expect(after.lanes.ai).toEqual(otherBefore);
+        expect(after.clock).toBe(clockBefore);
+      },
+    );
+
+    test(
+      'a request finished while paused leaves at once with no exit motion; its duration tag stays until Play (TC-TOWN-086)',
+      { tag: [Tag.regression] },
+      async ({ town, apiContextFor, adminApi, cleanup }) => {
+        await openPlaza(town, { apiContextFor, adminApi, cleanup });
+        await town.home.pause();
+        const parts = buildRequestParts('stt');
+        await town.home.emitPublic([buildAiStarted(parts)]);
+        await expect.poll(async () => (await town.home.ai()).lanes.stt.requests).toContain(parts.request);
+
+        await town.home.emitPublic([
+          buildAiFinished(parts, { data: { ...buildAiFinished(parts).data, durationMs: 1500 } }),
+        ]);
+
+        await expect.poll(async () => (await town.home.ai()).lanes.stt.requests).not.toContain(parts.request);
+        const since = await town.home.wallMs();
+        await town.home.waitWallSince(since, 1000);
+        const paused = await town.home.ai();
+        expect(paused.out).toBe(0);
+        expect(paused.lanes.stt.figs).toHaveLength(0);
+        expect(paused.tags).toContainEqual({ lane: 'stt', text: '1.5 s' });
+
+        await town.home.play();
+
+        await expect.poll(async () => (await town.home.ai()).tags).not.toContainEqual({ lane: 'stt', text: '1.5 s' });
+      },
+    );
+
+    test(
+      'the plaza clock runs faster at 4x than at 1x (TC-TOWN-087)',
+      { tag: [Tag.regression] },
+      async ({ town, apiContextFor, adminApi, cleanup }) => {
+        await openPlaza(town, { apiContextFor, adminApi, cleanup });
+        const slow = await town.home.plazaClockRate(1000);
+
+        await town.home.setSpeed(4);
+        const fast = await town.home.plazaClockRate(1000);
+
+        // The ideal ratio is 4; the bound is loose so a busy runner never makes it flaky.
+        expect(slow).toBeGreaterThan(0.2);
+        expect(fast).toBeGreaterThan(slow * 2);
+      },
+    );
+
+    const OVERFLOW_STEPS = [
+      { open: 8, text: null },
+      { open: 9, text: '+1' },
+      { open: 99, text: '+91' },
+      { open: 150, text: '99+' },
+    ];
+
+    test(
+      'each lane shows the +n overflow text only beyond 8 open requests, capped at 99+ (TC-TOWN-088)',
+      { tag: [Tag.regression] },
+      async ({ town, apiContextFor, adminApi, cleanup }) => {
+        await openPlaza(town, { apiContextFor, adminApi, cleanup });
+        let open = 0;
+
+        for (const step of OVERFLOW_STEPS) {
+          await test.step(`${step.open} open requests -> ${step.text ?? 'no badge'}`, async () => {
+            const more = AI_SERVICES.flatMap((lane) => startedRequests(lane, step.open - open));
+            open = step.open;
+            await town.home.emitPublic(more);
+
+            for (const lane of AI_SERVICES) {
+              await expect.poll(async () => (await town.home.ai()).lanes[lane].badge.text).toBe(step.text);
+              expect((await town.home.ai()).lanes[lane].inProgress).toBe(step.open);
+            }
+          });
+        }
+      },
+    );
+
+    test(
+      'the +n badge is drawn from zoom 0.8 up and hidden below, its text stays (TC-TOWN-089)',
+      { tag: [Tag.regression] },
+      async ({ town, apiContextFor, adminApi, cleanup }) => {
+        await openPlaza(town, { apiContextFor, adminApi, cleanup });
+        await town.home.emitPublic(AI_SERVICES.flatMap((lane) => startedRequests(lane, 9)));
+        // From the minimum zoom (0.3), the 4th zoom-in step gives 0.73 and the 5th 0.92.
+        await town.home.zoomToMinimum();
+        for (const lane of AI_SERVICES) {
+          await expect.poll(async () => (await town.home.ai()).lanes[lane].badge.text).toBe('+1');
+          expect((await town.home.ai()).lanes[lane].badge.visible).toBe(false);
+        }
+
+        await town.home.zoomInBy(4);
+        for (const lane of AI_SERVICES) {
+          expect((await town.home.ai()).lanes[lane].badge).toMatchObject({ visible: false, text: '+1', rect: null });
+        }
+
+        await town.home.zoomInBy(1);
+        for (const lane of AI_SERVICES) {
+          const { badge } = (await town.home.ai()).lanes[lane];
+          expect(badge).toMatchObject({ visible: true, text: '+1' });
+          expect(badge.rect).not.toBeNull();
+        }
+
+        await town.home.zoomOut.click();
+        for (const lane of AI_SERVICES) {
+          expect((await town.home.ai()).lanes[lane].badge).toMatchObject({ visible: false, text: '+1' });
+        }
+      },
+    );
+
+    test(
+      'the three +n badges do not overlap and lie within the canvas at zoom 1 (TC-TOWN-090)',
+      { tag: [Tag.regression] },
+      async ({ town, apiContextFor, adminApi, cleanup }, testInfo) => {
+        await openPlaza(town, { apiContextFor, adminApi, cleanup });
+        await town.home.emitPublic(AI_SERVICES.flatMap((lane) => startedRequests(lane, 99)));
+        await town.home.zoomToMinimum();
+        await town.home.zoomInBy(6);
+        await expect.poll(async () => (await town.home.ai()).lanes.ai.badge.visible).toBe(true);
+
+        const lanes = (await town.home.ai()).lanes;
+        const rects = AI_SERVICES.map((lane) => lanes[lane].badge.rect as Rect);
+        const canvas = await town.home.canvasSize();
+
+        for (const rect of rects) {
+          expect(rect).not.toBeNull();
+          expect(rect[0]).toBeGreaterThanOrEqual(0);
+          expect(rect[1]).toBeGreaterThanOrEqual(0);
+          expect(rect[0] + rect[2]).toBeLessThanOrEqual(canvas.width);
+          expect(rect[1] + rect[3]).toBeLessThanOrEqual(canvas.height);
+        }
+        expect(intersects(rects[0]!, rects[1]!)).toBe(false);
+        expect(intersects(rects[0]!, rects[2]!)).toBe(false);
+        expect(intersects(rects[1]!, rects[2]!)).toBe(false);
+        await testInfo.attach('plaza-badges', {
+          body: await town.home.screenshotAround(rects),
+          contentType: 'image/png',
+        });
+      },
+    );
+  });
 });

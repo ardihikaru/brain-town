@@ -41,6 +41,22 @@ const LaneSchema = z.object({
   inLine: z.number().int().nonnegative(),
   overflow: z.number().int().nonnegative(),
   requests: z.array(z.string()),
+  figs: z.array(
+    z.object({
+      i: z.number().int().nonnegative(),
+      x: z.number(),
+      y: z.number(),
+      a: z.number(),
+      moving: z.boolean(),
+      win: z.number().int(),
+    }),
+  ),
+  /** The "+n" overflow badge: `text` is null with no overflow; `rect` (canvas CSS px) only while it is drawn. */
+  badge: z.object({
+    text: z.string().nullable(),
+    visible: z.boolean(),
+    rect: z.tuple([z.number(), z.number(), z.number(), z.number()]).nullable(),
+  }),
 });
 const AiSchema = z.object({
   source: z.enum(['sample', 'live']),
@@ -53,6 +69,13 @@ const AiSchema = z.object({
     rejected: z.number().int().nonnegative(),
   }),
   last: z.object({ service: z.string(), request: z.string(), status: z.string() }).passthrough().nullable(),
+  /** The plaza's own clock (seconds); it only advances while the town runs. */
+  clock: z.number(),
+  paused: z.boolean(),
+  speed: z.number(),
+  out: z.number().int().nonnegative(),
+  sparks: z.number().int().nonnegative(),
+  tags: z.array(z.object({ lane: z.string(), text: z.string() })),
 });
 export type AiSnapshot = z.infer<typeof AiSchema>;
 export type AiLane = keyof AiSnapshot['lanes'];
@@ -190,6 +213,106 @@ export class TownPage extends BasePage {
   /** Waits until the live AI state exists and the silent history replay has been applied. */
   async expectAiHydrated(): Promise<void> {
     await expect.poll(async () => (await this.ai()).hydrated).toBe(true);
+  }
+
+  /** The town's Pause/Play toggle. */
+  readonly playToggle = this.page.locator('#play');
+  /** The 1x/2x/4x speed buttons, by speed. */
+  speedButton(speed: 1 | 2 | 4) {
+    return this.page.locator(`.spd[data-s="${speed}"]`);
+  }
+  readonly zoomIn = this.page.getByRole('button', { name: 'Zoom in' });
+  readonly zoomOut = this.page.getByRole('button', { name: 'Zoom out' });
+  readonly canvas = this.page.getByLabel(/Isometric ink drawing/);
+
+  /** Zooms out to the minimum (0.3), the one known zoom; each zoom-in step is then x1.25 (0.375, 0.47, 0.59, 0.73, 0.92, 1.14). */
+  async zoomToMinimum(): Promise<void> {
+    for (let i = 0; i < 8; i += 1) await this.zoomOut.click();
+  }
+
+  /** Zooms in by `steps` button presses (x1.25 each). */
+  async zoomInBy(steps: number): Promise<void> {
+    for (let i = 0; i < steps; i += 1) await this.zoomIn.click();
+  }
+
+  /** Pauses the town and waits until the page has settled the frame (the toggle then reads "Play"). */
+  async pause(): Promise<void> {
+    await this.playToggle.click();
+    await expect(this.playToggle).toHaveText('Play');
+    await this.nextFrames(2);
+  }
+
+  /** Resumes the town. */
+  async play(): Promise<void> {
+    await this.playToggle.click();
+    await expect(this.playToggle).toHaveText('Pause');
+  }
+
+  async setSpeed(speed: 1 | 2 | 4): Promise<void> {
+    await this.speedButton(speed).click();
+    await expect(this.speedButton(speed)).toHaveAttribute('aria-pressed', 'true');
+  }
+
+  /** Resolves after `n` animation frames, so the page has drawn and settled what was emitted before. */
+  async nextFrames(n: number): Promise<void> {
+    await this.page.evaluate(async (count) => {
+      for (let i = 0; i < count; i += 1) await new Promise<void>((r) => requestAnimationFrame(() => r()));
+    }, n);
+  }
+
+  /** The page's own monotonic wall time in ms: the reference for "this much time passed" checks. */
+  async wallMs(): Promise<number> {
+    return this.page.evaluate(() => performance.now());
+  }
+
+  /** Waits (polling, no sleep) until `ms` of wall time have passed in the page since `since`. */
+  async waitWallSince(since: number, ms: number): Promise<void> {
+    await expect.poll(async () => (await this.wallMs()) - since, { timeout: ms + 10_000 }).toBeGreaterThanOrEqual(ms);
+  }
+
+  /** The plaza clock's speed in plaza seconds per wall second, measured over `windowMs` of wall time. */
+  async plazaClockRate(windowMs: number): Promise<number> {
+    const t0 = await this.wallMs();
+    const c0 = (await this.ai()).clock;
+    await this.waitWallSince(t0, windowMs);
+    const c1 = (await this.ai()).clock;
+    const t1 = await this.wallMs();
+    return (c1 - c0) / ((t1 - t0) / 1000);
+  }
+
+  /**
+   * Feeds public envelopes (as the ingest API publishes them) through the town's own parser into its event bus, like
+   * a frame of the live stream would. Needs a town opened with `gotoIsolated`, so no other event reaches the lanes.
+   */
+  async emitPublic(
+    envelopes: readonly { id: string; type: string; at: string; data: Record<string, unknown> }[],
+  ): Promise<void> {
+    await this.page.evaluate((list) => {
+      const town = (
+        window as unknown as {
+          brainTown: { fromPublic(m: unknown): unknown[]; emit(e: unknown): void };
+        }
+      ).brainTown;
+      for (const env of list) for (const ev of town.fromPublic(env)) town.emit(ev);
+    }, envelopes);
+  }
+
+  /** The visible canvas size in CSS px (the space of the badge `rect`s). */
+  async canvasSize(): Promise<{ width: number; height: number }> {
+    const box = await this.canvas.boundingBox();
+    expect(box).not.toBeNull();
+    return { width: box!.width, height: box!.height };
+  }
+
+  /** A screenshot of the canvas area around the given canvas-relative rects, for the test report only. */
+  async screenshotAround(rects: readonly (readonly number[])[]): Promise<Buffer> {
+    const box = (await this.canvas.boundingBox())!;
+    const pad = 60;
+    const x0 = Math.max(0, Math.min(...rects.map((r) => r[0]!)) - pad);
+    const y0 = Math.max(0, Math.min(...rects.map((r) => r[1]!)) - pad);
+    const x1 = Math.min(box.width, Math.max(...rects.map((r) => r[0]! + r[2]!)) + pad);
+    const y1 = Math.min(box.height, Math.max(...rects.map((r) => r[1]! + r[3]!)) + pad);
+    return this.page.screenshot({ clip: { x: box.x + x0, y: box.y + y0, width: x1 - x0, height: y1 - y0 } });
   }
 
   /** The "AI Company" jump button of the town's building list. */
