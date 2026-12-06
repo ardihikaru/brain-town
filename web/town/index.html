@@ -209,6 +209,12 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @keyframes pulse{50%{opacity:.45}}
 @media (prefers-reduced-motion:reduce){.tasks li.doing::before,.ck.running,.track span.now{animation:none}}
 
+@media (max-height:500px) and (min-width:761px){
+  #head p{display:none}
+  #jump{flex-wrap:nowrap;overflow-x:auto;max-width:calc(100% - 32px - 96px)}
+  #jump button{white-space:nowrap}
+  #feed.closed #hl{display:none}
+}
 @media (max-width:760px){
   #detail{inset:8px}
 
@@ -1200,8 +1206,8 @@ const AI_TAGZ={ai:1.55,stt:2.4,tts:1.55}, AI_DX=.15, AI_GAP=.33, AI_SPEED=1.5;
 const aiWin=(l,w)=>[AX(AIA.win),AIL[l].y+(w?AI_DX:-AI_DX)], aiSlot=(l,i)=>[AX(AIA.line0+i*AIA.dy),AIL[l].y], aiSpawn=(l,k)=>[AX(AIA.spawn)+Math.min(AIA.stackMax,k)*AIA.stack,AIL[l].y];
 /* ---- label placement: ONE system, two kinds of obstacle ----
    Hard obstacles (LABEL_HARD, P-space, built once): a label moves away and must never intersect one (own building excepted).
-   Soft obstacles (labelSoftHit): the label keeps its place and fades to LABEL_YIELD_A. Rects are [x,y,w,h]; minZ is the zoom from which the thing is drawn. */
-const LABEL_YIELD_A=.3, LABEL_TAU=.04, LABEL_HARD=[]; let LABEL_HARD_U=[0,0,0,0], LABEL_PLAZA_SOFT=[0,0,0,0];
+   Walkers never affect a label: nothing soft, no walker fade. Rects are [x,y,w,h]; minZ is the zoom from which the thing is drawn. */
+const LABEL_TAU=.04, LABEL_HARD=[]; let LABEL_HARD_U=[0,0,0,0];
 function buildLabelObstacles(){
   LABEL_HARD.length=0; ctx.save(); ctx.font='600 8px "IBM Plex Mono"'; const tagW=ctx.measureText('00.0 min').width+6, badgeW=ctx.measureText('99+').width+9; ctx.restore();
   const box=pts=>{ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(const q of pts){ x0=Math.min(x0,q[0]); x1=Math.max(x1,q[0]); y0=Math.min(y0,q[1]); y1=Math.max(y1,q[1]); } return [x0,y0,x1-x0,y1-y0]; };
@@ -1217,8 +1223,7 @@ function buildLabelObstacles(){
   for(const l of AIK){ const q=P(AX(AIA.tag),AIL[l].y,AI_TAGZ[l]); add('ai-tag-'+l,.85,[q[0]-tagW/2,q[1]-5.5,tagW,11]); }
   const cube=(x0,x1,y0,y1,z0,z1)=>{ const pts=[]; for(const x of [x0,x1]) for(const y of [y0,y1]) for(const z of [z0,z1]) pts.push(P(x,y,z)); return box(pts); }, Cx=AX0(32.15), Cy=AY0(21.05);
   add('ai-spire',0,cube(Cx-.3,Cx+.3,Cy-.3,Cy+.3,7.1,9.5)); add('ai-crown',0,cube(Cx-.62,Cx+.62,Cy-.62,Cy+.62,5.92,7.4)); add('ai-shaft',0,cube(AX0(31.5),AX0(32.6),AY0(20.25),AY0(21.85),1.48,5.92));
-  { let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(const o of LABEL_HARD){ const r=o.r; x0=Math.min(x0,r[0]); y0=Math.min(y0,r[1]); x1=Math.max(x1,r[0]+r[2]); y1=Math.max(y1,r[1]+r[3]); } LABEL_HARD_U=[x0,y0,x1-x0,y1-y0]; }
-  const c=[]; for(const x of [AX(.25),AX(2.7)]) for(const y of [AIO.y-1.1,AIO.y+1.1]) for(const z of [0,.9]) c.push(P(x,y,z)); LABEL_PLAZA_SOFT=[Math.min(...c.map(q=>q[0])),Math.min(...c.map(q=>q[1])),Math.max(...c.map(q=>q[0])),Math.max(...c.map(q=>q[1]))]; }
+  { let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(const o of LABEL_HARD){ const r=o.r; x0=Math.min(x0,r[0]); y0=Math.min(y0,r[1]); x1=Math.max(x1,r[0]+r[2]); y1=Math.max(y1,r[1]+r[3]); } LABEL_HARD_U=[x0,y0,x1-x0,y1-y0]; } }
 buildLabelObstacles(); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(buildLabelObstacles);   // measured text widths: once now, once when the webfont is in
 const AI_STALE=30*60e3, AI_STALE_STREAM=120*60e3, AI_SVC={ai:'AI',stt:'STT',tts:'TTS'};
 const AIDONE=new Set();   // 'service:request' that finished; a late or replayed start for them is ignored (cap 2000)
@@ -1427,11 +1432,16 @@ function aiLogGate(){ const now=Date.now();
   return false; }
 /* test hook: every placed label and hard obstacle in screen CSS px (same conversion as the badge rect); ids only, no label text */
 function labelSnapshot(){ const c=P(cam.x,cam.y), k=1/cam.z, r3=v=>Math.round(v*1000)/1000, sc=r=>[r3((r[0]-c[0])*cam.z+W/2),r3((r[1]-c[1])*cam.z+H/2),r3(r[2]*cam.z),r3(r[3]*cam.z)];
+  if(occDirty) occMeasure();
   let settled=true; const labels=[];
-  for(const b of buildings){ if(!b._lr) continue; const tg=b._tg??1; if(Math.abs((b._al??1)-tg)>=.01||b._sw) settled=false; const [x,y,w,h]=b._lr, s=b._ls;
-    labels.push({id:b.id,major:!!b.major,slot:b._slot,fading:!!b._sw,alpha:r3((b._al??1)*fxAlpha(b.fxs)),target:r3(tg),hit:b._slot!=='hidden'&&b._al>=.1,rect:sc(b._lr),
-      leader:b._ld&&b._slot!=='hidden'?sc([s[0]-.5*k,y+h,k,s[1]+7*k+1.6*k-(y+h)]):null}); }
-  return {zoom:r3(cam.z),settled,labels,obstacles:LABEL_HARD.map(o=>({id:o.id,owner:o.owner,active:cam.z>=o.minZ,rect:sc(o.r)}))}; }
+  for(const b of buildings){ if(!b._lr) continue; const tg=b._tg??1; if(Math.abs((b._al??1)-tg)>=.01||b._sw) settled=false; const [x,y,w,h]=b._lr, s=b._ls, al=r3((b._al??1)*fxAlpha(b.fxs)), hid=b._slot==='hidden';
+    const it={id:b.id,major:!!b.major,slot:b._slot,fading:!!b._sw,alpha:al,target:r3(tg),hit:!hid&&b._al>=.1,rect:sc(b._lr),
+      leader:b._ld&&!hid?sc([s[0]-.5*k,y+h,k,s[1]+7*k+1.6*k-(y+h)]):null,
+      nudge:r3(b._nx||0),pinned:!!b._pin,reason:hid?(b._why||'clash'):null,visible:!hid&&al>.02&&!b._sw};
+    if(b.id==='ai'&&b._lc){ let cx=x+5*k+b._nw+6*k; if(b._lp) cx+=b._pw+6*k; if(b._lt) cx+=b._lh+6*k; const ph=11*k, py=y+(h-ph)/2;   // the chip walk of label()
+      it.chips=b._lc.map(q=>{ const r=sc([cx,py,q.w,ph]); cx+=q.w+4*k; return {id:q.t.toLowerCase(),rect:r}; }); }
+    labels.push(it); }
+  return {zoom:r3(cam.z),settled,viewport:{w:W,h:H,margin:LABEL_M},occluders:OCC.map(o=>({id:o.id,rect:o.r.map(r3)})),labels,obstacles:LABEL_HARD.map(o=>({id:o.id,owner:o.owner,active:cam.z>=o.minZ,rect:sc(o.r)}))}; }
 function aiSnapshot(){ const lanes={}; let drawn=AIQ.out.length, c=P(cam.x,cam.y), r3=v=>Math.round(v*1000)/1000;
   for(const l of AIK){ const r=AIQ.lanes[l].reqs, n=r.length; drawn+=r.slice(0,8).filter(x=>x.fig).length;
     const figs=[]; r.slice(0,8).forEach((x,i)=>{ const f=x.fig; if(f) figs.push({i,x:r3(f.x),y:r3(f.y),a:r3(f.a),moving:!!f.moving,win:f.win}); });
@@ -2436,6 +2446,22 @@ function aiFrame(){ const hd=$('head').getBoundingClientRect(), fd=$('feed').get
 /* Phone "AI Company" jump: z 1.05 so the +n badges (z >= .8) show; plaza centred horizontally in the free area, the lowest TTS badge 12 px above the live feed. The tower top may go under the title card. */
 function aiJump(){ const fd=$('feed').getBoundingClientRect(); if(!(fd.height>0&&H>0)) return aiFrame();
   const z=1.05, bot=fd.bottom-Math.max(fd.height,130)-12, c=P(AX(AIA.badge.tts),AIL.tts.y,.15)[1]+5.5, sy=c-(bot-H/2)/z, sx=P(33.4,AIO.y,0)[0];
+  const hd=$('head').getBoundingClientRect(), la=P(AX0(32.15),AY0(21.05),(AI_B.labelZ||9.45)+.55)[1];
+  if(hd.height>0&&bot-(c-la)*z-AI_LBL_PX<hd.bottom+LABEL_M) return aiFrame();   // short phone: at z 1.05 the label would not fit under the title panel, so use the fitted default frame
+  return {x:(sx/24+sy/12)/2, y:(sy/12-sx/24)/2, z}; }
+/* Every other viewport: frame the AI label top down to the lowest TTS badge in the biggest free rectangle between the panels (the feed counts as at least 130 px tall),
+   as tall as it allows (z <= 1.25), the plaza centred in it and the label top 8 px under its top. */
+function aiJumpFit(){ if(occDirty) occMeasure(); const M=LABEL_M, LBL=AI_LBL_PX, a=P(AX0(32.15),AY0(21.05),(AI_B.labelZ||9.45)+.55)[1], c=P(AX(AIA.badge.tts),AIL.tts.y,.15)[1]+5.5;
+  let fr=[[M,M,W-M,H-M]];   // free rectangles [x0,y0,x1,y1]
+  for(const o of OCC){ const r=o.r, p=[r[0]-M,r[1]-M,r[0]+r[2]+M,r[1]+(o.id==='feed'?Math.max(r[3],130):r[3])+M], nf=[];
+    for(const f of fr){ if(p[0]>=f[2]||p[2]<=f[0]||p[1]>=f[3]||p[3]<=f[1]){ nf.push(f); continue; }
+      if(p[0]>f[0]) nf.push([f[0],f[1],p[0],f[3]]); if(p[2]<f[2]) nf.push([p[2],f[1],f[2],f[3]]); if(p[1]>f[1]) nf.push([f[0],f[1],f[2],p[1]]); if(p[3]<f[3]) nf.push([f[0],p[3],f[2],f[3]]); }
+    fr=nf.filter((f,i)=>f[2]>f[0]&&f[3]>f[1]&&!nf.some((g,j)=>j!==i&&g[0]<=f[0]&&g[1]<=f[1]&&g[2]>=f[2]&&g[3]>=f[3]&&(i>j||g[0]<f[0]||g[1]<f[1]||g[2]>f[2]||g[3]>f[3]))); }
+  const hh=f=>f[3]-f[1], ww=f=>f[2]-f[0]; let best=null;
+  for(const f of fr){ if(ww(f)<320) continue; if(!best||hh(f)>hh(best)+.5||(Math.abs(hh(f)-hh(best))<=.5&&ww(f)>ww(best))) best=f; }
+  if(!best) for(const f of fr) if(!best||ww(f)*hh(f)>ww(best)*hh(best)) best=f;
+  if(!best) best=[M,M,W-M,H-M];
+  const z=Math.max(.5,Math.min(1.25,(hh(best)-32)/(c-a))), top=best[1]+8, cx=(best[0]+best[2])/2, sx=P(33.4,AIO.y,0)[0]-(cx-W/2)/z, sy=a-(top+LBL-H/2)/z;
   return {x:(sx/24+sy/12)/2, y:(sy/12-sx/24)/2, z}; }
 const AI_LBL_PX=16;   // screen px from the label top down to its anchor (the label is 16 px tall and sits on the anchor)
 if(W<760){ const f=aiFrame(); cam.x=f.x; cam.y=f.y; cam.z=f.z; }
@@ -2524,7 +2550,7 @@ after(rnd(95,150),disaster);
 after(rnd(25,40),crash);
 { spawn(17.35,44.15,{ox:0,oy:0,hold:true,color:'#e58fb0',hat:'beret'}); const ph=spawn(17.35,45.1,{ox:0,oy:0,hold:true,color:'#3c4654',hat:'cap',carry:'camera',next:3}); ph.tick=(b,dt)=>{ b.next-=dt; if(b.next<=0){ b.next=rnd(2.5,6); pop(17.35,44.15,.7,null,'#fbfcfa'); } }; }
 $('hl').onclick=()=>{ if(HL[hlI]) hlGo(HL[hlI]); };
-for(const d of districts){ const b=document.createElement('button'); if(d.tid) b.dataset.testid=d.tid; const i=document.createElement('i'); i.style.background=d.c; b.append(i,document.createTextNode(d.name)); b.onclick=()=>{ if(W<760&&d.name==='AI Company'){ flyTo=aiJump(); return; } flyTo={x:d.at[0],y:d.at[1],z:Math.max(cam.z,W<760?1.05:1.25)}; }; $('jump').append(b); }
+for(const d of districts){ const b=document.createElement('button'); if(d.tid) b.dataset.testid=d.tid; const i=document.createElement('i'); i.style.background=d.c; b.append(i,document.createTextNode(d.name)); b.onclick=()=>{ if(d.name==='AI Company'){ flyTo=W<760?aiJump():aiJumpFit(); return; } flyTo={x:d.at[0],y:d.at[1],z:Math.max(cam.z,W<760?1.05:1.25)}; }; $('jump').append(b); }
 $('zi').onclick=()=>{ cam.z=Math.min(3,cam.z*1.25); }; $('zo').onclick=()=>{ cam.z=Math.max(.3,cam.z/1.25); };
 
 let sel=null;
@@ -2533,9 +2559,11 @@ function showCard(b){ sel=b; $('card').classList.add('on'); $('card-where').text
   if(b.detail){ O.textContent=b.detail.label; O.onclick=b.detail.open; O.style.display=''; } else O.style.display='none';
   $('card-actions').style.display=(b.link||b.detail)?'':'none'; }
 const headEl=$('head'), headBtn=$('head-toggle');
-function setHead(min){ headEl.classList.toggle('min',min); headBtn.querySelector('span').textContent=min?'Brain Town':'Hide'; headBtn.setAttribute('aria-expanded',!min); headBtn.title=min?'Show the title panel':'Hide the title panel'; try{ localStorage.setItem('bt-head',min?'1':'0'); }catch(_){} }
+function setHead(min,save=true){ headEl.classList.toggle('min',min); headBtn.querySelector('span').textContent=min?'Brain Town':'Hide'; headBtn.setAttribute('aria-expanded',!min); headBtn.title=min?'Show the title panel':'Hide the title panel'; if(save) try{ localStorage.setItem('bt-head',min?'1':'0'); }catch(_){} }
 headBtn.onclick=()=>setHead(!headEl.classList.contains('min'));
 try{ if(localStorage.getItem('bt-head')==='1') setHead(true); }catch(_){}
+if(H<500&&W>=760){ $('feed').classList.add('closed'); $('feed-toggle').textContent='Show'; $('feed-toggle').setAttribute('aria-expanded','false');   // short landscape screens open with the feed closed and the title minimised (not saved)
+  try{ if(localStorage.getItem('bt-head')==null) setHead(true,false); }catch(_){ setHead(true,false); } }
 $('card-x').onclick=()=>{ sel=null; $('card').classList.remove('on'); };
 function hit(mx,my){ const [wx,wy]=toWorld(mx,my); let best=null,bk=-9;
   for(const b of buildings){ const r=b._lr; if(r&&b._slot!=='hidden'&&b._al>=.1&&wx>=r[0]&&wx<=r[0]+r[2]&&wy>=r[1]&&wy<=r[1]+r[3]&&(b.desc||b.detail)) return b; }
@@ -3325,47 +3353,78 @@ function drawStreets(){ const R=(x0,y0,x1,y1,f,lw=0)=>poly([[x0,y0],[x1,y0],[x1,
   for(const [x,y] of crossings){ for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ if(!isRoad(x+dx,y+dy)) continue; const sig=SIG.has(y*N+x);
       for(let k=0;k<5;k++){ const a=.13+k*.16; if(dx) R(x+(dx>0?1:0)-.1,y+a,x+(dx>0?1:0)+.1,y+a+.09,'#fbfcfa'); else R(x+a,y+(dy>0?1:0)-.1,x+a+.09,y+(dy>0?1:0)+.1,'#fbfcfa'); }
       if(sig){ const o=.19; if(dx>0) seg([x+1+o,y+.5],[x+1+o,y+.92],HEAVY*1.3,'#fbfcfa'); if(dx<0) seg([x-o,y+.08],[x-o,y+.5],HEAVY*1.3,'#fbfcfa'); if(dy>0) seg([x+.08,y+1+o],[x+.5,y+1+o],HEAVY*1.3,'#fbfcfa'); if(dy<0) seg([x+.5,y-o],[x+.92,y-o],HEAVY*1.3,'#fbfcfa'); } } } }
-/* soft obstacles: things that walk or queue under a label make it yield (alpha), never move it */
-function labelSoftHit(x,y,w,h,b){ const reach=b._ld===false?4:17, hit=q=>q[0]>x-6&&q[0]<x+w+6&&q[1]>y+2&&q[1]<y+h+reach;
-  if(b.id==='ai') return false;   // the centrepiece label stays solid   // a facade label has no leader, so only walkers right under it count
-  for(const a of agents){ if(a.hidden||a.dead) continue; if(hit(P(a.x+(a.kind==='car'?(a.lx||0):a.ox),a.y+(a.kind==='car'?(a.ly||0):a.oy),0))) return true; }
-  const u=LABEL_PLAZA_SOFT; if(x+w+6<u[0]||x-6>u[2]||y+h+17<u[1]||y+2>u[3]) return false;
-  for(const l of AIK){ const r=AIQ.lanes[l].reqs; for(let i=0;i<Math.min(8,r.length);i++){ const f=r[i].fig; if(f&&hit(P(f.x,f.y,0))) return true; } }
-  for(const o of AIQ.out) if(hit(P(o.x,o.y,0))) return true; return false; }
+/* Panels over the canvas (OCC, canvas CSS px, rebuilt only when dirty). Labels and callouts both read this one list. */
+const OCC_IDS=['head','feed','jump','zoom','card']; let OCC=[], occDirty=true;
+function occMeasure(){ occDirty=false; OCC=[]; const cr=cv.getBoundingClientRect();
+  for(const id of OCC_IDS){ const el=$(id); if(!el||!el.offsetWidth) continue; const r=el.getBoundingClientRect(); OCC.push({id,r:[r.left-cr.left,r.top-cr.top,r.width,r.height]}); } }
+addEventListener('resize',()=>{ occDirty=true; }); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{ occDirty=true; });
+if(window.ResizeObserver){ const ro=new ResizeObserver(()=>{ occDirty=true; }); for(const id of OCC_IDS){ const el=$(id); if(el) ro.observe(el); } }   // head minimise, feed collapse, card, highlight, nav wrap
 /* Candidate slots per label, first clear one wins: home (centred above its anchor), lift (bumped up over other labels / hard rects), facade (on its own
-   building, no leader), hidden. A slot change cross-fades (opacity only); pan and queue traffic never change a slot, only zoom and the text width do. */
+   building, no leader), hidden. Every slot must also lie in the visible free area (inside the screen, clear of the panels) and may slide sideways to get
+   there (the nudge; the leader stays vertical at the anchor). A slot change cross-fades (opacity only).
+   Walkers and queue traffic never change a slot or alpha. Zoom, text width and the free area (pan, resize, panel toggles) may. Panning first moves labels
+   continuously (nudge, AI pin) with no fade, and changes a slot only past a 12 px hysteresis band. */
+const LABEL_M=6, LABEL_HYS=12, LBL_RANK={home:0,lift:1,facade:2,hidden:3};
 function layoutLabels(dt=0){ const k=1/cam.z, placed=[], rm=RMQ.matches, U=LABEL_HARD_U, act=LABEL_HARD.filter(o=>cam.z>=o.minZ), decay=1-Math.exp(-dt/LABEL_TAU);
-  const L=buildings.filter(b=>{ b._lr=null; b._nr=null; if(!b.label||!(b.major||cam.z>=.85)){ b._slot=null; return false; } return true; }).sort((a,b)=>(b.id==='ai'?1:0)-(a.id==='ai'?1:0)||(b.major?1:0)-(a.major?1:0));   // the centrepiece label is placed first and always gets home
+  if(occDirty) occMeasure();
+  const va=toWorld(LABEL_M,LABEL_M), vb=toWorld(W-LABEL_M,H-LABEL_M), vx0=va[0], vy0=va[1], vx1=vb[0], vy1=vb[1], mk=LABEL_M*k;   // V: the viewport inset by M, in drawing space
+  const O=OCC.map(o=>{ const a=toWorld(o.r[0],o.r[1]), b=toWorld(o.r[0]+o.r[2],o.r[1]+o.r[3]); return [a[0]-mk,a[1]-mk,b[0]+mk,b[1]+mk]; });   // O: each panel grown by M, [x0,y0,x1,y1]
+  const free=(r,ex=0)=>{ const e=ex*k; if(r[0]<vx0+e||r[0]+r[2]>vx1-e||r[1]<vy0+e||r[1]+r[3]>vy1-e) return false;
+    for(const o of O) if(r[0]<o[2]+e&&r[0]+r[2]>o[0]-e&&r[1]<o[3]+e&&r[1]+r[3]>o[1]-e) return false; return true; };
+  const anchorFree=(s,ex=0)=>{ const e=ex*k, ay=s[1]+7*k; if(s[0]<vx0+e||s[0]>vx1-e||ay<vy0+e||ay>vy1-e) return false;
+    for(const o of O) if(s[0]>o[0]-e&&s[0]<o[2]+e&&ay>o[1]-e&&ay<o[3]+e) return false; return true; };
+  /* the horizontal shifts that could make [x,y,w,h] free, smallest first: [0] when it already is, [] when no sideways move can help */
+  const nudges=(x,y,w,h,lim)=>{ if(free([x,y,w,h])) return [0]; if(y<vy0||y+h>vy1) return [];
+    const c=[], eps=.02*k; if(x<vx0) c.push(vx0-x+eps); if(x+w>vx1) c.push(vx1-(x+w)-eps);
+    for(const o of O) if(y<o[3]&&y+h>o[1]) c.push(o[0]-(x+w)-eps,o[2]-x+eps);
+    return c.filter(d=>Math.abs(d)<=lim).sort((a,b)=>Math.abs(a)-Math.abs(b)); };
+  const L=buildings.filter(b=>{ b._lr=null; b._nr=null; if(!b.label||!(b.major||cam.z>=.85)){ b._slot=null; return false; } return true; }).sort((a,b)=>(b.id==='ai'?1:0)-(a.id==='ai'?1:0)||(b.major?1:0)-(a.major?1:0));   // the centrepiece label is placed first
   const hardHit=(x,y,w,h,m,own)=>{ if(x-m>=U[0]+U[2]||x+w+m<=U[0]||y-m>=U[1]+U[3]||y+h+m<=U[1]) return null;
     for(const o of act){ if(o.owner===own) continue; const r=o.r; if(x<r[0]+r[2]+m&&x+w+m>r[0]&&y<r[1]+r[3]+m&&y+h+m>r[1]) return o; } return null; };
   const placedHit=(x,y,w,h,g)=>placed.find(r=>x<r[0]+r[2]+g&&x+w+g>r[0]&&y<r[1]+r[3]+g&&y+h+g>r[1]);
+  const crownY=P(AX0(32.15),AY0(21.05),5.92)[1];
   for(const b of L){ const z=(b.labelZ||b.h||2)+.55, s=P(b.lx||b.cx,b.ly||b.cy,z), h=16*k; let nm=b.dyn?b.dyn():b.name; const bz=b.busy&&b.busy(), rc=b.rec&&b.rec(), jb=typeof b.job==='function'&&b.job();
     if(b.wreck) nm+=b.wreck.crewT?` · under repair ${Math.min(99,Math.floor((T-b.wreck.crewT)/b.wreck.dur*100))}%`:' · wrecked'; if(bz>0) nm+=` · ${bz} ${b.id==='gen'?'in production':'drafting'}`; else if(b.id==='gen'&&VID.live&&performance.now()-genState.last<6000) nm+=' · ✓ just rendered'; if(rc) nm+=rc.collab?' · ● REC + collab':' · ● REC'; if(jb&&jb.number!=null) nm+=` · #${jb.number} ${jb.done||0}/${jb.total||3}`;
     ctx.font=`${b.major?600:500} ${11*k}px "IBM Plex Sans"`; const nmW=ctx.measureText(nm).width, pl=b.pill?b.pill():null; let w=nmW+10*k; b._nw=nmW; b._lp=pl||null;
     if(pl){ ctx.font=`500 ${8.5*k}px "IBM Plex Mono"`; b._pw=ctx.measureText(pl).width+6*k; w+=6*k+b._pw; }
     const ht=b.host?b.host():null; b._lt=ht||null; if(ht){ ctx.font=`500 ${8.5*k}px "IBM Plex Mono"`; b._hw=ctx.measureText(ht).width; b._lh=b._hw+9*k; w+=6*k+b._lh; }
-    const ln=b.lanes?b.lanes():null; b._lc=null; if(ln){ ctx.font=`600 ${8.5*k}px "IBM Plex Mono"`; b._lc=ln.map(c=>{ const tx=`${c.t} ${c.n>999?'999+':c.n}`; return {tx,n:c.n,c:c.c,w:ctx.measureText(tx).width+10*k}; }); w+=6*k+b._lc.reduce((a,c)=>a+c.w,0)+4*k*(b._lc.length-1); }
+    const ln=b.lanes?b.lanes():null; b._lc=null; if(ln){ ctx.font=`600 ${8.5*k}px "IBM Plex Mono"`; b._lc=ln.map(c=>{ const tx=`${c.t} ${c.n>999?'999+':c.n}`; return {tx,t:c.t,n:c.n,c:c.c,w:ctx.measureText(tx).width+10*k}; }); w+=6*k+b._lc.reduce((a,c)=>a+c.w,0)+4*k*(b._lc.length-1); }
     const x=s[0]-w/2, y0=s[1]-h, tail=s[1]+7*k+1.6*k, prev=b._sw?b._want:b._slot, hy=prev&&prev!=='home'?4*k:0;   // hysteresis: leaving home is easy, coming back needs room
+    const pr=prev?LBL_RANK[prev]:9, lim0=Math.max(0,w/2-6*k);   // a better slot than the current one is only taken with 12 px to spare (strict)
     const clear=(cx,cy,m,lead)=>!placedHit(cx,cy,w,h,3*k+m)&&!hardHit(cx,cy,w,h,m,b.id)&&(!lead||!hardHit(s[0],cy+h,0,tail-(cy+h),m,b.id));
-    let slot, rect, ld=true;
-    if(clear(x,y0,hy,true)){ slot='home'; rect=[x,y0,w,h]; }
-    else { let y=y0, usedHard=false;   // today's bump loop; a bump caused by a hard rect must end clear and stay within 2h, a plain label-over-label bump stays as on main
-      for(let n=0;n<6;n++){ const hp=placedHit(x,y,w,h,3*k), hh=hardHit(x,y,w,h,0,b.id); if(!hp&&!hh) break; let ny=1e9; if(hp) ny=hp[1]-h-4*k; if(hh){ usedHard=true; ny=Math.min(ny,hh.r[1]-h-2*k); } y=ny; }
-      const ok=!hardHit(x,y,w,h,0,b.id)&&!hardHit(s[0],y+h,0,tail-(y+h),0,b.id)&&(!usedHard||(!placedHit(x,y,w,h,3*k)&&y0-y<=2*h));
-      if(ok&&y!==y0){ slot='lift'; rect=[x,y,w,h]; }   // y===y0: home is only inside the hysteresis band, so it is not a lift
-      else { const f=P(b.cx,b.cy,(b.h||2)*.45), fy=f[1]-h/2, fx=f[0]-w/2;
-        if(clear(fx,fy,0,false)){ slot='facade'; rect=[fx,fy,w,h]; ld=false; } else { slot='hidden'; rect=[x,y0,w,h]; } } }
+    const leadFree=cy=>{ for(const o of O) if(s[0]>o[0]&&s[0]<o[2]&&cy+h<o[3]&&tail>o[1]) return false; return true; };
+    let slot, rect, ld=true, nx=0, pin=false, why=null;
+    if(b.id==='ai'){   // one continuous slot: home above the spire, pinned under the panels / the top edge like a sticky header, hidden only past the crown, the bottom or when too wide
+      const ex=pr<9&&pr>0?LABEL_HYS:0; let y=Math.max(y0,vy0), dx=null;
+      for(let n=0;n<7;n++){ for(const d of nudges(x,y,w,h,lim0)) if(free([x+d,y,w,h])){ dx=d; break; } if(dx!=null) break;
+        let ny=y; for(const o of O) if(x<o[2]&&x+w>o[0]&&y<o[3]&&y+h>o[1]) ny=Math.max(ny,o[3]); ny=Math.max(ny,vy0); if(ny===y) break; y=ny; }
+      let ok=dx!=null&&Math.abs(dx)<=lim0-ex*k&&w<=vx1-vx0&&y+h<=Math.min(crownY,vy1)-ex*k;   // coming back from hidden needs 12 px to spare on the sideways limit, the crown and the bottom
+      if(ok) for(const o of O) if(x+dx<o[2]&&x+dx+w>o[0]&&o[3]>y+.5*k&&y+h>o[1]-ex*k){ ok=false; break; }   // a panel below the pinned label needs the same spare room
+      if(ok){ slot='home'; rect=[x+dx,y,w,h]; nx=dx/k; pin=y>y0+.5*k; ld=s[1]+7*k>y+h+.5*k; } else { slot='hidden'; rect=[x,y0,w,h]; why='free'; }
+    } else {
+      let freeFail=true;   // hidden reason: 'free' unless some free-area-clean rect was blocked by another label or obstacle
+      const strictOk=(sl,r,d)=>LBL_RANK[sl]>=pr||(free(r,LABEL_HYS)&&Math.abs(d)<=lim0-LABEL_HYS*k);   // a better slot than the current one needs 12 px to spare
+      const aH=anchorFree(s,LBL_RANK.home<pr?LABEL_HYS:0), aL=anchorFree(s,LBL_RANK.lift<pr?LABEL_HYS:0);   // home and lift also need the anchor in the free area
+      const bump=bx=>{ let y=y0, usedHard=false; for(let n=0;n<6;n++){ const hp=placedHit(bx,y,w,h,3*k), hh=hardHit(bx,y,w,h,0,b.id); if(!hp&&!hh) break; let ny=1e9; if(hp) ny=hp[1]-h-4*k; if(hh){ usedHard=true; ny=Math.min(ny,hh.r[1]-h-2*k); } y=ny; } return {y,usedHard}; };
+      if(aH) for(const d of nudges(x,y0,w,h,lim0)){ const r=[x+d,y0,w,h]; if(!leadFree(y0)||!free(r)) continue; freeFail=false; if(clear(x+d,y0,hy,true)&&strictOk('home',r,d)){ slot='home'; rect=r; nx=d/k; break; } }
+      if(!slot&&aL){ const b0=bump(x);
+        for(const d of nudges(x,b0.y,w,h,lim0)){ const bb=bump(x+d), y=bb.y, r=[x+d,y,w,h]; if(y===y0||!free(r)||!leadFree(y)) continue; freeFail=false;
+          if(!hardHit(x+d,y,w,h,0,b.id)&&!hardHit(s[0],y+h,0,tail-(y+h),0,b.id)&&(!bb.usedHard||(!placedHit(x+d,y,w,h,3*k)&&y0-y<=2*h))&&strictOk('lift',r,d)){ slot='lift'; rect=r; nx=d/k; break; } } }
+      if(!slot){ const f=P(b.cx,b.cy,(b.h||2)*.45), fy=f[1]-h/2, fx=f[0]-w/2;
+        for(const d of nudges(fx,fy,w,h,lim0)){ const r=[fx+d,fy,w,h]; if(!free(r)) continue; freeFail=false; if(clear(fx+d,fy,0,false)&&strictOk('facade',r,d)){ slot='facade'; rect=r; ld=false; nx=d/k; break; } }
+        if(!slot){ slot='hidden'; rect=[x,y0,w,h]; why=freeFail?'free':'clash'; } } }
     if(slot!=='hidden') placed.push(rect);
-    b._ls=s; b._ln=nm; b._want=slot;
-    const lo=slot==='lift'?(rect[1]-y0)/k:0;   // lift offset in screen px, so it scales with zoom
-    if(b._slot==null||rm||b._slot===slot){ b._slot=slot; b._cr=rect; b._co=lo; b._ld=ld; b._sw=false; } else b._sw=true;   // a slot change keeps drawing the committed slot while it fades out
+    b._ls=s; b._ln=nm; b._want=slot; b._wnx=nx; b._wpin=pin; b._wwhy=why;
+    const lo=slot==='facade'?0:(rect[1]-y0)/k;   // vertical offset from home in screen px (lift or pin), so it scales with zoom
+    if(b._slot==null||rm||b._slot===slot){ b._slot=slot; b._cr=rect; b._co=lo; b._ld=ld; b._sw=false; b._nx=nx; b._pin=pin; b._why=why; } else b._sw=true;   // a slot change keeps drawing the committed slot while it fades out
     b._nr=b._sw&&slot!=='hidden'?rect:null; b._nld=ld;   // the incoming rect, which a callout must also keep clear of while the labels cross-fade
-    if(b._sw){ const fy2=P(b.cx,b.cy,(b.h||2)*.45), cs=b._slot;   // fading-out label: re-derive the committed slot at the current zoom so it keeps tracking size and position
-      b._lr=cs==='facade'?[fy2[0]-w/2,fy2[1]-h/2,w,h]:cs==='lift'?[x,y0+(b._co||0)*k,w,h]:[x,y0,w,h]; } else b._lr=b._cr;
-    const tg=b._sw||b._slot==='hidden'?0:(sel===b?1:(labelSoftHit(b._lr[0],b._lr[1],b._lr[2],b._lr[3],b)?LABEL_YIELD_A:1));
-    const snap=b._al==null||(rm&&(b._sw||(b._tg0!==tg&&(tg===0||b._tg0===0))));   // reduced motion snaps slot changes only; soft yields still ease
+    if(b._sw){ const fy2=P(b.cx,b.cy,(b.h||2)*.45), cs=b._slot, cx=(b._nx||0)*k;   // fading-out label: re-derive the committed slot at the current zoom so it keeps tracking size and position
+      b._lr=cs==='facade'?[fy2[0]-w/2+cx,fy2[1]-h/2,w,h]:[x+cx,y0+(b._co||0)*k,w,h]; } else b._lr=b._cr;
+    const gone=b._sw&&!free(b._lr);   // a fading-out label is never left under a panel or past the screen edge
+    const tg=b._sw||b._slot==='hidden'?0:1;
+    const snap=b._al==null||gone||(rm&&(b._sw||(b._tg0!==tg&&(tg===0||b._tg0===0))));   // reduced motion snaps slot changes
     b._tg=tg; b._tg0=tg; b._al=snap?tg:b._al+(tg-b._al)*decay;
-    if(b._sw&&b._al<.03){ b._slot=slot; b._cr=b._lr=rect; b._co=lo; b._ld=ld; b._sw=false; } }
+    if(b._sw&&b._al<.03){ b._slot=slot; b._cr=b._lr=rect; b._co=lo; b._ld=ld; b._sw=false; b._nx=nx; b._pin=pin; b._why=why; } }
   return L; }
 function label(b){ const fa=fxAlpha(b.fxs); if(fa<=.004||b._al<=.004) return; const k=1/cam.z, [x,y,w,h]=b._lr, s=b._ls; ctx.globalAlpha=b._al*fa; ctx.strokeStyle=INK; ctx.lineWidth=1*k;
   if(b._ld){ ctx.beginPath(); ctx.moveTo(s[0],y+h); ctx.lineTo(s[0],s[1]+7*k); ctx.stroke(); ctx.beginPath(); ctx.arc(s[0],s[1]+7*k,1.6*k,0,7); ctx.fillStyle=INK; ctx.fill(); }
@@ -3414,7 +3473,7 @@ function drawCallouts(){ const k=1/cam.z, ca=calm(), W0=toWorld(4,0)[0], W1=toWo
   for(const b of buildings){ if(!b._lr||b._slot==='hidden'||!(b._al>.02)) continue; obs.push(b._lr); if(b._ld) obs.push(leader(b._lr,b._ls)); if(b._nr){ obs.push(b._nr); if(b._nld) obs.push(leader(b._nr,b._ls)); } }
   for(const b of buildings){ if(b._nr&&(!b._lr||b._slot==='hidden'||!(b._al>.02))){ obs.push(b._nr); if(b._nld) obs.push(leader(b._nr,b._ls)); } }
   for(const o of LABEL_HARD) if(cam.z>=o.minZ) obs.push(o.r);
-  const cr=cv.getBoundingClientRect(); for(const id of ['head','feed','jump','zoom','card']){ const el=$(id); if(!el||!el.offsetWidth) continue; const r=el.getBoundingClientRect(), a=toWorld(r.left-cr.left,r.top-cr.top), b2=toWorld(r.right-cr.left,r.bottom-cr.top); obs.push([a[0],a[1],b2[0]-a[0],b2[1]-a[1]]); }
+  for(const o of OCC){ const a=toWorld(o.r[0],o.r[1]), b2=toWorld(o.r[0]+o.r[2],o.r[1]+o.r[3]); obs.push([a[0],a[1],b2[0]-a[0],b2[1]-a[1]]); }   // the same panel list the labels use
   const placed=[], mx=4*k, my=3*k, free=r=>{ for(const o of obs) if(r[0]<o[0]+o[2]+mx&&r[0]+r[2]+mx>o[0]&&r[1]<o[1]+o[3]+my&&r[1]+r[3]+my>o[1]) return false;
     for(const o of placed) if(r[0]<o[0]+o[2]+mx&&r[0]+r[2]+mx>o[0]&&r[1]<o[1]+o[3]+my&&r[1]+r[3]+my>o[1]) return false; return true; };
   const try1=(p,pref)=>{ const s=P(p.x,p.y,p.z); if(s[0]<W0||s[0]>W1||s[1]<V0||s[1]>V1) return false;

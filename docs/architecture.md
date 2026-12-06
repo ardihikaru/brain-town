@@ -48,6 +48,11 @@ animation detail (who a visitor looks like, the route they take, how long they s
   `/events` (SSE), converting the public envelopes into bus events (`fromPublic`); a built-in
   simulator runs only as a static demo when the stream is unreachable or with `?sim=1`
   (in that mode `/api/town` is never requested).
+  Building labels stay inside the visible free area: the screen minus a 6 px margin and minus the panels over the canvas (title, feed, jump bar, zoom, detail card).
+  A label first slides sideways along the screen edge or a panel (its leader stays vertical at the anchor), then lifts, then moves onto its building, then hides;
+  a better slot is only taken back with 12 px to spare. Walkers and queue traffic never change a label's slot or opacity (there is no walker fade); zoom,
+  text width and the free area (pan, resize, panel toggles) may. The AI Company label is placed first and pins under the panels or the top edge like a sticky
+  header, and hides only when it would cover the tower body (past the crown) or the bottom of the screen.
   Pop-up callouts never cover a building label: they take free space only, at most two at once on phones and four on desktop, and a callout with no room is skipped (its text is still in the live feed).
   The header shows a real-time clock in the configured timezone (`timezone` in `/api/town`, setting of the same name);
   all scene, board and log times use it. The YouTube and platform rooms show a channel lineup: each kanal as an
