@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -133,5 +134,69 @@ func TestPullAnimora(t *testing.T) {
 	}
 	if n, _ := p.Pull(i); n != 0 {
 		t.Fatalf("second pull added %d", n)
+	}
+}
+
+// memPersister keeps integrations and dedupe keys between two Store instances, like a database across a restart.
+type memPersister struct {
+	ints map[string]store.Integration
+	seen map[string]time.Time
+}
+
+func (m *memPersister) Init(context.Context) error { return nil }
+func (m *memPersister) Load(context.Context) (store.Snapshot, error) {
+	sn := store.Snapshot{Seen: map[string]time.Time{}}
+	for _, g := range m.ints {
+		sn.Integrations = append(sn.Integrations, g)
+	}
+	for k, t := range m.seen {
+		sn.Seen[k] = t
+	}
+	return sn, nil
+}
+func (m *memPersister) Apply(_ context.Context, ops []store.Op) error {
+	for _, o := range ops {
+		switch o.Kind {
+		case store.OpIntegration:
+			m.ints[o.Integration.ID] = *o.Integration
+		case store.OpSeen:
+			m.seen[o.Key] = o.At
+		}
+	}
+	return nil
+}
+
+func TestPullAfterRestartReportsNothingNew(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, sample) }))
+	t.Cleanup(srv.Close)
+	mp := &memPersister{ints: map[string]store.Integration{}, seen: map[string]time.Time{}}
+	st, err := store.New(mp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i, _ := st.CreateIntegration("site", "Site", "")
+	f := srv.URL + "/feed.json"
+	i, _ = st.UpdateIntegration(i.ID, nil, nil, &f)
+	p := &Puller{St: st, Hub: hub.New(), Client: srv.Client()}
+	if n, err := p.Pull(i); err != nil || n != 2 {
+		t.Fatalf("first pull n=%d err=%v, want 2", n, err)
+	}
+	if err := st.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	st2, err := store.New(mp) // restart
+	if err != nil {
+		t.Fatal(err)
+	}
+	i2, _ := st2.GetIntegration(i.ID)
+	ch, _ := hub.New().Subscribe()
+	p2 := &Puller{St: st2, Hub: hub.New(), Client: srv.Client()}
+	if n, err := p2.Pull(i2); err != nil || n != 0 {
+		t.Fatalf("pull after restart n=%d err=%v, want 0", n, err)
+	}
+	select {
+	case ev := <-ch:
+		t.Fatalf("replayed %+v", ev)
+	default:
 	}
 }
