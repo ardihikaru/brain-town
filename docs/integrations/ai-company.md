@@ -74,7 +74,7 @@ What counts as a request, per service:
 
 - `service` is `ai`, `stt` or `tts`; missing or anything else is `422` with `field` `data.service`.
 - `request` is an opaque id the **sender** generates for each request (random; never the caller's own request id or `X-Request-Id`): 1 to 64 characters of `A-Z a-z 0-9 _ -`. It is the same on the `started` and the `finished` of one request. Missing or invalid is `422` `data.request`. It is checked after `service`.
-- `status` (`ai.request.finished` only) is `ok` (2xx or 3xx), `error` (5xx, upstream or provider failure, panic) or `rejected` (4xx: auth, validation, rate limit). Missing or anything else is `422` `data.status`.
+- `status` (`ai.request.finished` only) is `ok` (2xx or 3xx), `error` (5xx, upstream or provider failure, panic) or `rejected` (4xx after sign-in: validation, rate limit; a 401 is refused before the tracker and sends no event). Missing or anything else is `422` `data.status`.
 - `durationMs` (`ai.request.finished` only) is a number from 0 to 86400000; it is rounded to an integer. Anything else is silently dropped (never `422`).
 - `operation` is one of `chat`, `vision`, `transcribe`, `stream`, `synthesize`, `voice`; anything else is silently dropped.
 - `provider` is the vendor that served the request (for example `claude`, `codex`, `minimax`, `azure`), lower case, 1 to 32 characters of `a-z 0-9 . _ -`; invalid is silently dropped. Fill it when readily known at the end of the request, otherwise omit it. Never the caller's label.
@@ -119,7 +119,7 @@ Requests appear in the AI Company's queue lanes for AI, STT and TTS. A request w
 - [ ] One chat request to ai-manager produces exactly one `ai.request.started` and one `ai.request.finished`, with the same `request` and `service` `ai`.
 - [ ] An async request finishes when its background run completes, not at the 202.
 - [ ] A streaming STT session and a streaming TTS call each produce one started and one finished.
-- [ ] A 4xx answer gives `status` `rejected`; a 5xx or provider failure gives `error`.
+- [ ] A 4xx answer after sign-in gives `status` `rejected`; a 5xx or provider failure gives `error`; an unauthenticated (401) request sends no event.
 - [ ] A `409` from Brain Town is treated as delivered; a retried event carries the same `id`.
 - [ ] With Brain Town unreachable or slow, no request is slowed, failed or changed.
 - [ ] No body contains a prompt, text, transcript, caller label, key or error text; the token never appears in logs.
