@@ -86,10 +86,15 @@ test.describe('town · AI Company', () => {
   test(
     'a request started before the page loads is in progress after hydration (TC-TOWN-081)',
     { tag: [Tag.regression] },
-    async ({ town, ingestApi, integration }) => {
+    async ({ town, ingestApi, integration, cleanup }) => {
       const ai = await integration('ai');
       const parts = buildRequestParts('tts');
       await expectStatus(await ingestApi.send(ai.ingestPath, buildAiStarted(parts), { token: ai.token }), 202);
+      // An open request stays in its lane for 30 minutes and the hook lists only the 20 oldest: finish it so repeated
+      // or parallel runs do not push the next run's request out of that list.
+      cleanup.add(async () => {
+        await ingestApi.send(ai.ingestPath, buildAiFinished(parts), { token: ai.token });
+      });
 
       await town.home.goto();
 
@@ -121,19 +126,22 @@ test.describe('town · AI Company', () => {
     'the simulator puts traffic in all three lanes, draws at most 36 figures and has the jump button (TC-TOWN-083)',
     { tag: [Tag.regression] },
     async ({ town }) => {
+      // The simulator's traffic is random: its four opening requests are rejected at once about 4% of the time (a lane
+      // can then start empty) and later requests are 5 to 11 plaza seconds apart. So the page records the lanes on every
+      // frame and the test waits until each lane has been busy, not for one lucky moment.
+      await town.home.recordAiTraffic();
       await town.home.gotoSimulated();
 
       await expect(town.home.jumpAi).toBeVisible();
       await expect
-        .poll(
-          async () => {
-            const { lanes, drawn } = await town.home.ai();
-            expect(drawn).toBeLessThanOrEqual(36);
-            return [lanes.ai.inProgress, lanes.stt.inProgress, lanes.tts.inProgress].every((n) => n > 0);
-          },
-          { timeout: 20_000 },
-        )
+        .poll(async () => Object.values((await town.home.aiTraffic()).busy).every(Boolean), {
+          message: 'every lane (ai, stt, tts) has had a request in progress',
+          // Plaza time lags wall time on a loaded runner (each frame is clamped to 50 ms) and the longest gap between
+          // two stt requests is 11 plaza seconds, so allow a multiple of that in wall time.
+          timeout: 60_000,
+        })
         .toBe(true);
+      expect((await town.home.aiTraffic()).maxDrawn).toBeLessThanOrEqual(36);
       expect((await town.home.ai()).source).toBe('sample');
     },
   );
