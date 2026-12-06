@@ -77,7 +77,15 @@ const AiSchema = z.object({
   sparks: z.number().int().nonnegative(),
   tags: z.array(z.object({ lane: z.string(), text: z.string() })),
 });
+const AiTrafficSchema = z.object({
+  frames: z.number().int().nonnegative(),
+  busy: z.object({ ai: z.boolean(), stt: z.boolean(), tts: z.boolean() }),
+  /** True once a single frame had a request in progress in ai, stt and tts at the same time. */
+  allBusy: z.boolean(),
+  maxDrawn: z.number().int().nonnegative(),
+});
 export type AiSnapshot = z.infer<typeof AiSchema>;
+export type AiTraffic = z.infer<typeof AiTrafficSchema>;
 export type AiLane = keyof AiSnapshot['lanes'];
 
 const Rect4 = z.tuple([z.number(), z.number(), z.number(), z.number()]);
@@ -228,6 +236,42 @@ export class TownPage extends BasePage {
       (window as unknown as { brainTown: { aiSnapshot: () => unknown } }).brainTown.aiSnapshot(),
     );
     return AiSchema.parse(raw);
+  }
+
+  /**
+   * Starts recording the AI lanes on every animation frame of the NEXT page load (call it before `goto`).
+   * The simulator's traffic is random and runs on plaza time, which lags wall time on a loaded runner, and a lane can be
+   * busy for under a second. Sampling from a test would miss it; sampling on every frame cannot.
+   */
+  async recordAiTraffic(): Promise<void> {
+    await this.page.addInitScript(() => {
+      type Hook = { aiSnapshot: () => { drawn: number; lanes: Record<string, { inProgress: number }> } };
+      const w = window as unknown as {
+        brainTown?: Hook;
+        __aiTraffic: { frames: number; busy: Record<string, boolean>; allBusy: boolean; maxDrawn: number };
+      };
+      w.__aiTraffic = { frames: 0, busy: { ai: false, stt: false, tts: false }, allBusy: false, maxDrawn: 0 };
+      const sample = () => {
+        if (w.brainTown) {
+          const { lanes, drawn } = w.brainTown.aiSnapshot();
+          w.__aiTraffic.frames += 1;
+          w.__aiTraffic.maxDrawn = Math.max(w.__aiTraffic.maxDrawn, drawn);
+          for (const [lane, { inProgress }] of Object.entries(lanes)) {
+            if (inProgress > 0) w.__aiTraffic.busy[lane] = true;
+          }
+          if (Object.values(lanes).every((l) => l.inProgress > 0)) w.__aiTraffic.allBusy = true;
+        }
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+  }
+
+  /** What `recordAiTraffic` saw so far: frames sampled, the lanes that had a request in progress, whether all three were busy in one frame, the most figures drawn. */
+  async aiTraffic(): Promise<AiTraffic> {
+    return AiTrafficSchema.parse(
+      await this.page.evaluate(() => (window as unknown as { __aiTraffic: unknown }).__aiTraffic),
+    );
   }
 
   /** Waits until the live AI state exists and the silent history replay has been applied. */

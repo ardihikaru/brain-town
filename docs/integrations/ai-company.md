@@ -104,7 +104,7 @@ The senders treat any `2xx` and `409` as delivered.
 
 ## In the town
 
-Requests appear in the AI Company's queue lanes for AI, STT and TTS. A request waits, is processed, and is done: `ai.request.started` puts it in the queue and `ai.request.finished` completes it (a non-`ok` status is shown as a neutral failure, with no error text). A request that was started and never finished is dropped after 30 minutes. After a page load the town rebuilds the recent state from `/events?replay=…&kind=ai`.
+Requests appear in the AI Company's queue lanes for AI, STT and TTS. A request waits, is processed, and is done: `ai.request.started` puts it in the queue and `ai.request.finished` completes it (a non-`ok` status is shown as a neutral failure, with no error text). A request that was started and never finished is dropped 30 minutes after its own `at` (2 hours for `operation: "stream"`); it never counts in the last-hour totals, which count `ai.request.finished` only. After a reload the replay ignores such starts, so an unfinished request never shows as in progress past its window. After a page load the town rebuilds the recent state from `/events?replay=…&kind=ai`.
 
 ## Privacy and masking
 
