@@ -3297,12 +3297,14 @@ function layoutLabels(dt=0){ const k=1/cam.z, placed=[], rm=RMQ.matches, U=LABEL
         if(clear(fx,fy,0,false)){ slot='facade'; rect=[fx,fy,w,h]; ld=false; } else { slot='hidden'; rect=[x,y0,w,h]; } } }
     if(slot!=='hidden') placed.push(rect);
     b._ls=s; b._ln=nm; b._want=slot;
-    if(b._slot==null||rm||b._slot===slot){ b._slot=slot; b._cr=rect; b._ld=ld; b._sw=false; } else b._sw=true;   // a slot change keeps drawing the committed rect while it fades out
-    b._lr=b._cr;
+    const lo=slot==='lift'?(rect[1]-y0)/k:0;   // lift offset in screen px, so it scales with zoom
+    if(b._slot==null||rm||b._slot===slot){ b._slot=slot; b._cr=rect; b._co=lo; b._ld=ld; b._sw=false; } else b._sw=true;   // a slot change keeps drawing the committed slot while it fades out
+    if(b._sw){ const fy2=P(b.cx,b.cy,(b.h||2)*.45), cs=b._slot;   // fading-out label: re-derive the committed slot at the current zoom so it keeps tracking size and position
+      b._lr=cs==='facade'?[fy2[0]-w/2,fy2[1]-h/2,w,h]:cs==='lift'?[x,y0+(b._co||0)*k,w,h]:[x,y0,w,h]; } else b._lr=b._cr;
     const tg=b._sw||b._slot==='hidden'?0:(sel===b?1:(labelSoftHit(b._lr[0],b._lr[1],b._lr[2],b._lr[3],b)?LABEL_YIELD_A:1));
     const snap=b._al==null||(rm&&(b._sw||(b._tg0!==tg&&(tg===0||b._tg0===0))));   // reduced motion snaps slot changes only; soft yields still ease
     b._tg=tg; b._tg0=tg; b._al=snap?tg:b._al+(tg-b._al)*decay;
-    if(b._sw&&b._al<.03){ b._slot=slot; b._cr=b._lr=rect; b._ld=ld; b._sw=false; } }
+    if(b._sw&&b._al<.03){ b._slot=slot; b._cr=b._lr=rect; b._co=lo; b._ld=ld; b._sw=false; } }
   return L; }
 function label(b){ const fa=fxAlpha(b.fxs); if(fa<=.004||b._al<=.004) return; const k=1/cam.z, [x,y,w,h]=b._lr, s=b._ls; ctx.globalAlpha=b._al*fa; ctx.strokeStyle=INK; ctx.lineWidth=1*k;
   if(b._ld){ ctx.beginPath(); ctx.moveTo(s[0],y+h); ctx.lineTo(s[0],s[1]+7*k); ctx.stroke(); ctx.beginPath(); ctx.arc(s[0],s[1]+7*k,1.6*k,0,7); ctx.fillStyle=INK; ctx.fill(); }
