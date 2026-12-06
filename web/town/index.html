@@ -1306,10 +1306,14 @@ function aiFade(f,secs){ if(calm()) return; AIQ.out.push({kind:'fade',lane:f.lan
 function aiRemove(rec){ AIQ.dirty.add(rec.service); const r=AIQ.lanes[rec.service].reqs, i=r.indexOf(rec); if(i>=0) r.splice(i,1); if(AIQ.inflight.get(rec.key)===rec) AIQ.inflight.delete(rec.key); }
 function aiDoneKey(k){ AIDONE.add(k); if(AIDONE.size>2000) AIDONE.delete(AIDONE.values().next().value); }
 function aiReset(){ for(const l of AIK){ AIQ.lanes[l].reqs.length=0; AIQ.dirty.add(l); } AIQ.inflight.clear(); AIDONE.clear(); AIQ.fin.length=0; AIQ.out.length=0; AIQ.sparks.length=0; AIQ.tags.length=0; AIQ.last=null; AIQ.any=false; AIQ.hourPlus=false; AIQ.hc=null; AIQ.live=true; AIQ.hydrated=false; }
+// One expiry rule for live events and hydration: a request lives AI_STALE (AI_STALE_STREAM for 'stream') after its own `at`.
+// A future `at` (sender clock ahead) is clamped to now on accept, so it never outlives one window from arrival.
+function aiStale(rec,now){ return now-rec.atMs>(rec.operation==='stream'?AI_STALE_STREAM:AI_STALE); }
 function aiStart(ev,quiet){ const l=ev.service, now=Date.now(); if(!AIL[l]) return; AIQ.any=true;
   const key=ev.id; if(AIQ.inflight.has(key)||AIDONE.has(key)) return;
-  const atMs=ev.atMs||now; if(now-atMs>(ev.operation==='stream'?AI_STALE_STREAM:AI_STALE)) return;
-  const rec={key,service:l,request:ev.request,operation:ev.operation||'',provider:ev.provider||'',model:ev.model||'',startMs:atMs,atMs,seenMs:ev.replay?0:now,seq:++AIQ.seq,fig:null,snap:!!quiet};
+  const atMs=Math.min(ev.atMs||now,now), op=ev.operation||'';
+  if(aiStale({atMs,operation:op},now)) return;
+  const rec={key,service:l,request:ev.request,operation:op,provider:ev.provider||'',model:ev.model||'',startMs:atMs,atMs,seq:++AIQ.seq,fig:null,snap:!!quiet};
   AIQ.inflight.set(key,rec); while(AIQ.inflight.size>2000){ const o=AIQ.inflight.values().next().value; if(o.fig) aiFade(o.fig,.3); aiRemove(o); }
   const r=AIQ.lanes[l].reqs; let i=r.length; while(i>0&&(r[i-1].startMs>rec.startMs||(r[i-1].startMs===rec.startMs&&r[i-1].seq>rec.seq))) i--; r.splice(i,0,rec); AIQ.dirty.add(l); }
 function aiFinish(ev,quiet){ const l=ev.service, now=Date.now(); if(!AIL[l]) return; AIQ.any=true;
@@ -1365,7 +1369,7 @@ function aiSettle(){ aiPruneCheck(); if(!AIQ.dirty.size) return;
   for(const l of AIK) if(AIQ.dirty.has(l)){ aiLane(l,0,true); for(let i=AIQ.out.length-1;i>=0;i--) if(AIQ.out[i].lane===l) AIQ.out.splice(i,1); }
   AIQ.dirty.clear(); }
 function aiPrune(){ const now=Date.now();
-  for(const rec of [...AIQ.inflight.values()]){ if(now-Math.max(rec.atMs,rec.seenMs)>(rec.operation==='stream'?AI_STALE_STREAM:AI_STALE)){ if(rec.fig) aiFade(rec.fig,.4); aiRemove(rec); } }
+  for(const rec of [...AIQ.inflight.values()]){ if(aiStale(rec,now)){ if(rec.fig) aiFade(rec.fig,.4); aiRemove(rec); } }
   if(AIQ.fin.length&&AIQ.fin[0].ms<now-36e5) AIQ.fin=AIQ.fin.filter(x=>x.ms>=now-36e5); AIQ.hc=null; }
 function aiHour(){ const pn=performance.now(); if(AIQ.hc&&pn-AIQ.hcAt<1000) return AIQ.hc; const cut=Date.now()-36e5, h={ok:0,error:0,rejected:0}; for(const x of AIQ.fin) if(x.ms>=cut) h[x.status]++; AIQ.hc=h; AIQ.hcAt=pn; return h; }
 function aiDur(ms){ if(ms<1000) return Math.round(ms)+' ms'; const s=ms/1000; if(Math.round(s*10)/10<10) return (Math.round(s*10)/10).toFixed(1)+' s'; if(s<59.5) return Math.round(s)+' s'; const m=ms/60000; if(m<59.5) return Math.round(m)+' min'; return (Math.round(ms/360000)/10).toFixed(1)+' h'; }
