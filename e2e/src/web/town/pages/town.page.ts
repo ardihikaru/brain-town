@@ -80,6 +80,26 @@ const AiSchema = z.object({
 export type AiSnapshot = z.infer<typeof AiSchema>;
 export type AiLane = keyof AiSnapshot['lanes'];
 
+const Rect4 = z.tuple([z.number(), z.number(), z.number(), z.number()]);
+const LabelsSchema = z.object({
+  zoom: z.number(),
+  settled: z.boolean(),
+  labels: z.array(
+    z.object({
+      id: z.string(),
+      major: z.boolean(),
+      slot: z.enum(['home', 'lift', 'facade', 'hidden']),
+      alpha: z.number(),
+      target: z.number(),
+      hit: z.boolean(),
+      rect: Rect4,
+      leader: Rect4.nullable(),
+    }),
+  ),
+  obstacles: z.array(z.object({ id: z.string(), owner: z.string(), active: z.boolean(), rect: Rect4 })),
+});
+export type LabelsSnapshot = z.infer<typeof LabelsSchema>;
+
 /** The town (/). It reads /events (SSE) live; `?sim=1` forces the built-in simulator. */
 export class TownPage extends BasePage {
   protected readonly path = './';
@@ -451,5 +471,37 @@ export class TownPage extends BasePage {
       const hook = (window as unknown as { brainTown: { snapshot: () => unknown } }).brainTown;
       return JSON.stringify(hook.snapshot());
     });
+  }
+
+  /** Building labels and the hard obstacles they avoid (`window.brainTown.labels()`), in canvas CSS px. */
+  async labels(): Promise<LabelsSnapshot> {
+    const raw = await this.page.evaluate(() =>
+      (window as unknown as { brainTown: { labels: () => unknown } }).brainTown.labels(),
+    );
+    return LabelsSchema.parse(raw);
+  }
+
+  /** Waits until every label has reached its alpha target and no slot switch is pending (a walker may delay it briefly). */
+  async expectLabelsSettled(): Promise<void> {
+    await expect.poll(async () => (await this.labels()).settled, { timeout: 20_000 }).toBe(true);
+  }
+
+  /** A real mouse click on a canvas point given in canvas CSS px (as the label hook reports them). */
+  async clickCanvasAt(x: number, y: number): Promise<void> {
+    await this.canvas.click({ position: { x, y } });
+  }
+
+  /** The building card (title and live line) the town shows after a click. */
+  readonly cardTitle = this.page.locator('#card-name');
+
+  /** Hides the "Live feed" panel, which can sit over canvas points a test wants to click. */
+  async hideFeed(): Promise<void> {
+    await this.page.locator('#feed-toggle').click();
+    await expect(this.page.locator('#feed')).toHaveClass(/closed/);
+  }
+
+  /** Closes the building card with its × button. */
+  async closeCard(): Promise<void> {
+    await this.page.getByRole('button', { name: 'Close' }).first().click();
   }
 }
