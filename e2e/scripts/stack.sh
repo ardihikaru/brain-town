@@ -7,6 +7,8 @@
 #                             Then, when the Animora repo is found (ANIMORA_REPO_DIR, ANIMORA_REF) and has the Brain Town
 #                             emitter, the Animora pieces (--profile animora: the real Go server on a throwaway database,
 #                             https front) and one run of the real naskah-to-video sender against Brain Town.
+#                             Without ANIMORA_REPO_DIR it looks for a directory "animora" next to the main checkout and
+#                             next to its ancestors (3 levels up). REQUIRE_ANIMORA=1 makes `up` fail instead of skipping.
 #   scripts/stack.sh down     docker compose down -v --remove-orphans (site profile included), then prove nothing is left
 #   scripts/stack.sh status   list the project's containers and volumes
 #
@@ -123,32 +125,81 @@ start_site() {
   wait_site_healthy
 }
 
-# Exports the parts of the Animora repo the e2e needs (the Go server, its Dockerfile, the naskah-to-video app) with
-# `git archive` into .stack/animora/src, read-only use like the site export. ANIMORA_REPO_DIR defaults to the sibling
-# "animora" of the MAIN checkout. Returns 1 (with a warning) when the repo or ref is missing or does not carry the Brain
-# Town emitter yet: the stack then starts without the Animora pieces and the animora both-sides specs skip.
-export_animora_source() {
-  local repo ref common main
-  repo="$(env_value ANIMORA_REPO_DIR "")"
-  ref="$(env_value ANIMORA_REF main)"
-  if [[ -z "$repo" ]]; then
-    common="$(git -C "$REPO_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
-    if [[ -n "$common" ]]; then main="$(dirname "$common")"; else main="$REPO_DIR"; fi
-    repo="$(dirname "$main")/animora"
-  fi
-  if [[ ! -d "$repo" ]] || ! git -C "$repo" rev-parse --verify -q "$ref^{commit}" >/dev/null 2>&1; then
-    echo "⚠ Animora repo or ref not found (ANIMORA_REPO_DIR=$repo, ANIMORA_REF=$ref): starting WITHOUT the Animora services; the animora both-sides specs will skip" >&2
-    return 1
-  fi
+# Writes e2e/.stack/animora-status.json (read by animora.setup.ts for the skip reason and by with-stack.sh for the end
+# banner): available, the ref, the repo used, every path tried (with the rule) and the reason when unavailable.
+write_animora_status() {
+  local available="$1" ref="$2" repo="$3" reason="$4"
+  shift 4
+  mkdir -p "$STACK_DIR"
+  STATUS_FILE="$STACK_DIR/animora-status.json" node -e '
+    const [available, ref, repo, reason, ...tried] = process.argv.slice(1);
+    const out = { available: available === "true", ref, repo: repo || null, tried, reason: reason || null };
+    require("node:fs").writeFileSync(process.env.STATUS_FILE, JSON.stringify(out, null, 2) + "\n");
+  ' "$available" "$ref" "$repo" "$reason" "$@"
+}
+
+# Why a candidate directory cannot be used, or nothing (and return 0) when it can: a git repo whose $ref has the Brain
+# Town emitter. Read-only git only (rev-parse, cat-file).
+animora_candidate_problem() {
+  local repo="$1" ref="$2"
+  if [[ ! -d "$repo" ]]; then echo "not a directory"; return 1; fi
+  if ! git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then echo "not a git repository"; return 1; fi
+  if ! git -C "$repo" rev-parse --verify -q "$ref^{commit}" >/dev/null 2>&1; then echo "ref $ref not found"; return 1; fi
   if ! git -C "$repo" cat-file -e "$ref:server/internal/httpapi/feed_routes.go" 2>/dev/null ||
     ! git -C "$repo" cat-file -e "$ref:naskah-to-video/app/braintown.py" 2>/dev/null; then
-    echo "⚠ $repo @ $ref has no Brain Town emitter (server /feed.json, app/braintown.py): starting WITHOUT the Animora services; the animora both-sides specs will skip" >&2
+    echo "ref $ref has no Brain Town emitter (server/internal/httpapi/feed_routes.go, naskah-to-video/app/braintown.py)"
+    return 1
+  fi
+  return 0
+}
+
+# Exports the parts of the Animora repo the e2e needs (the Go server, its Dockerfile, the naskah-to-video app) with
+# `git archive` into .stack/animora/src, read-only use like the site export (rev-parse, cat-file, archive only).
+# Which repo: ANIMORA_REPO_DIR when set; else a directory named "animora" next to the MAIN checkout and next to each of
+# its ancestors, at most 3 levels up (first valid one wins: a git repo whose ANIMORA_REF carries the emitter).
+# Returns 1 (with a warning and animora-status.json) when none is usable: the stack then starts without the Animora
+# pieces and the animora both-sides specs skip, unless REQUIRE_ANIMORA=1 (checked by `up`).
+export_animora_source() {
+  local repo ref common main dir i rule problem found="" tried=() tried_desc=()
+  repo="$(env_value ANIMORA_REPO_DIR "")"
+  ref="$(env_value ANIMORA_REF main)"
+  if [[ -n "$repo" ]]; then
+    tried+=("$repo")
+    if problem="$(animora_candidate_problem "$repo" "$ref")"; then
+      found="$repo"
+      rule="ANIMORA_REPO_DIR"
+    else
+      tried_desc+=("$repo ($problem)")
+    fi
+  else
+    common="$(git -C "$REPO_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+    if [[ -n "$common" ]]; then main="$(dirname "$common")"; else main="$REPO_DIR"; fi
+    dir="$(dirname "$main")"
+    for i in 0 1 2 3; do
+      if [[ "$dir" == "/" ]]; then break; fi
+      tried+=("$dir/animora")
+      if problem="$(animora_candidate_problem "$dir/animora" "$ref")"; then
+        found="$dir/animora"
+        if ((i == 0)); then rule="sibling of the main checkout"; else rule="next to an ancestor of the main checkout ($i level(s) up)"; fi
+        break
+      fi
+      tried_desc+=("$dir/animora ($problem)")
+      dir="$(dirname "$dir")"
+    done
+  fi
+  if [[ -z "$found" ]]; then
+    local reason="no usable Animora repo for ref $ref; tried: $(printf '%s; ' "${tried_desc[@]}")"
+    reason="${reason%; }"
+    write_animora_status false "$ref" "" "$reason" "${tried[@]}"
+    echo "⚠ $reason" >&2
+    echo "⚠ starting WITHOUT the Animora services; the animora both-sides specs will skip. Set ANIMORA_REPO_DIR=/path/to/animora (shell or env/.env.local) and ANIMORA_REF=<branch with the emitter>" >&2
     return 1
   fi
   rm -rf "$ANIMORA_DIR" && mkdir -p "$ANIMORA_DIR/src" "$ANIMORA_DIR/events"
   chmod 700 "$ANIMORA_DIR"
-  git -C "$repo" archive "$ref" server deploy/Dockerfile.server naskah-to-video/app | tar -x -C "$ANIMORA_DIR/src"
-  echo "✔ animora source  $repo @ $ref ($(git -C "$repo" rev-parse --short "$ref^{commit}"))"
+  git -C "$found" archive "$ref" server deploy/Dockerfile.server naskah-to-video/app | tar -x -C "$ANIMORA_DIR/src"
+  write_animora_status true "$ref" "$found" "" "${tried[@]}"
+  echo "✔ animora source  $found @ $ref ($(git -C "$found" rev-parse --short "$ref^{commit}")), found by: $rule"
 }
 
 wait_animora_healthy() {
@@ -225,10 +276,18 @@ case "$cmd" in
     chmod 755 "$STACK_DIR" "$STACK_DIR/feed"
     : >"$STACK_DIR/web.env"
     make_tls
+    # Animora discovery first, so REQUIRE_ANIMORA=1 can fail before anything is started (nothing to tear down).
+    animora_found=0
+    if export_animora_source; then animora_found=1; fi
+    if [[ "$animora_found" == 0 && "$(env_value REQUIRE_ANIMORA "")" == "1" ]]; then
+      echo "✖ REQUIRE_ANIMORA=1 and the Animora repo was not found: not starting the stack (see the paths above)" >&2
+      rm -rf "$STACK_DIR"
+      exit 1
+    fi
     compose up -d --build --remove-orphans
     wait_healthy
     if export_site_source; then start_site; fi
-    if export_animora_source; then start_animora; fi
+    if [[ "$animora_found" == 1 ]]; then start_animora; fi
     ;;
   down)
     enable_site

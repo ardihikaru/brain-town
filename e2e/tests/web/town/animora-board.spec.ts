@@ -8,6 +8,7 @@ import {
   buildVideoScheduled,
 } from '@data/factories/animora.factory';
 import { buildGithubScope } from '@data/factories/github.factory';
+import { lockAnimoraVideoProduct } from '@utils/shared-lock';
 import { Tag } from '@utils/tags';
 
 // Arrange via API → act in the Video Generator and YouTube boards → assert on the cards. The page's own /events is
@@ -19,6 +20,9 @@ test.describe('town · Animora video boards', () => {
     'the video and platform boards show an empty state until the first Animora event, then the video card (TC-TOWN-041)',
     { tag: [Tag.smoke] },
     async ({ town, ingestApi, integration, sse, apiContextFor, adminApi, cleanup }) => {
+      // A parallel masking spec hides the shared product "@animora-video" for a moment, which strips the title from
+      // the events it sends; the cards are found by that title, so this test holds the lock like the channels spec.
+      cleanup.add(await lockAnimoraVideoProduct());
       const scope = buildGithubScope();
       await setupGithub(
         { apiContextFor, adminApi, cleanup },
@@ -52,6 +56,9 @@ test.describe('town · Animora video boards', () => {
     'a video rendered, scheduled and published on YouTube moves from a video card to a live YouTube card (TC-TOWN-042)',
     { tag: [Tag.smoke] },
     async ({ town, ingestApi, integration, sse, apiContextFor, adminApi, cleanup }) => {
+      // A parallel masking spec hides the shared product "@animora-video" for a moment, which strips the title from
+      // the events it sends; the cards are found by that title, so this test holds the lock like the channels spec.
+      cleanup.add(await lockAnimoraVideoProduct());
       const scope = buildGithubScope();
       await setupGithub(
         { apiContextFor, adminApi, cleanup },

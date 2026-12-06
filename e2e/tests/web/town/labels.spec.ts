@@ -53,11 +53,51 @@ function bureauAndAi(snapshot: LabelsSnapshot) {
   return { bur: byId.get('bur'), ai: byId.get('ai') };
 }
 
+const TOL = 0.5;
+
+async function applyView(town: TownApp, view: string): Promise<void> {
+  if (view === 'after the AI jump') await town.home.jumpAi.click();
+}
+
+/** Why the snapshot breaks the free-area rule: a visible label outside [margin, size - margin] or touching a panel. */
+function freeAreaViolations(snapshot: LabelsSnapshot): string[] {
+  const { w, h, margin } = snapshot.viewport;
+  const problems: string[] = [];
+  for (const label of snapshot.labels.filter((l) => l.visible)) {
+    const [x, y, lw, lh] = label.rect;
+    if (x < margin - TOL || y < margin - TOL || x + lw > w - margin + TOL || y + lh > h - margin + TOL) {
+      problems.push(`${label.id} outside the viewport inset: ${JSON.stringify(label.rect)} in ${w}x${h}`);
+    }
+    for (const o of snapshot.occluders.filter((occ) => intersects(label.rect, occ.rect))) {
+      problems.push(`${label.id} touches #${o.id}: ${JSON.stringify(label.rect)} vs ${JSON.stringify(o.rect)}`);
+    }
+  }
+  return problems;
+}
+
+/** The AI label must be visible with its three chips inside its own rect. */
+function aiLabelProblems(snapshot: LabelsSnapshot): string[] {
+  const ai = snapshot.labels.find((l) => l.id === 'ai');
+  if (!ai) return ['no ai label'];
+  const problems: string[] = [];
+  if (!ai.visible || ai.alpha < 0.95) problems.push(`ai not shown: visible ${ai.visible}, alpha ${ai.alpha}`);
+  const chips = ai.chips ?? [];
+  if (chips.length !== 3) problems.push(`ai has ${chips.length} chips`);
+  const [x, y, w, h] = ai.rect;
+  for (const chip of chips) {
+    const [cx, cy, cw, ch] = chip.rect;
+    if (cx < x - TOL || cy < y - TOL || cx + cw > x + w + TOL || cy + ch > y + h + TOL) {
+      problems.push(`chip ${chip.id} ${JSON.stringify(chip.rect)} outside the ai rect ${JSON.stringify(ai.rect)}`);
+    }
+  }
+  return problems;
+}
+
 function visible(snapshot: LabelsSnapshot) {
   return snapshot.labels.filter((l) => l.alpha > 0.02);
 }
 
-// Building labels yield to the AI Company queue: positions come from window.brainTown.labels() (canvas CSS px).
+// Labels avoid the AI Company queue and stay in the free area (inside the viewport, clear of the panels): positions come from window.brainTown.labels() (canvas CSS px).
 
 test.describe('town · building labels', () => {
   test(
@@ -241,12 +281,15 @@ test.describe('town · building labels', () => {
   );
 
   test(
-    'labels away from the AI label and its neighbour keep their slot and place when the queues fill (TC-TOWN-098)',
+    'labels away from the AI label and its neighbour keep their slot and place when the queues fill and the panels stay the same (TC-TOWN-098)',
     { tag: [Tag.regression] },
     async ({ town, apiContextFor, adminApi, cleanup }) => {
       await openPausedTown(town, { apiContextFor, adminApi, cleanup });
       await town.home.zoomToMinimum();
       await town.home.zoomInBy(5);
+      // The open live feed grows with every line the traffic adds, and a label next to it is nudged away from it on
+      // purpose (the free area changed), so the feed is closed to keep the panels, not the traffic, constant.
+      await town.home.hideFeed();
       await town.home.expectLabelsSettled();
       // The AI label carries live lane text and the Article Bureau label is its neighbour, so both may move by design;
       // the Social Row (fb, ig, tt, qa) no longer borders the plaza and must stay exactly where it is.
@@ -353,6 +396,97 @@ test.describe('town · building labels', () => {
           { message: 'every AI slot obstacle is inside the canvas after the jump' },
         )
         .toEqual({ count: 24, inside: true });
+    },
+  );
+
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 844, height: 390 },
+    { width: 1600, height: 900 },
+  ]) {
+    test.describe(`free area ${size.width}×${size.height}`, () => {
+      test.use({ viewport: size });
+
+      for (const view of ['default view', 'after the AI jump']) {
+        test(
+          `every visible label lies inside the viewport inset and clear of the panels, and the AI label shows its 3 chips, at the ${view} on ${size.width}×${size.height} (TC-TOWN-106)`,
+          { tag: [Tag.regression] },
+          async ({ town, apiContextFor, adminApi, cleanup }) => {
+            await openPausedTown(town, { apiContextFor, adminApi, cleanup });
+            await fillPlaza(town);
+            await applyView(town, view);
+
+            await expect
+              .poll(
+                async () => {
+                  const snapshot = await town.home.labels();
+                  if (!snapshot.settled) return ['labels not settled'];
+                  return [...freeAreaViolations(snapshot), ...aiLabelProblems(snapshot)];
+                },
+                { message: `free-area and AI label rules at the ${view}`, timeout: 20_000 },
+              )
+              .toEqual([]);
+            const snapshot = await town.home.labels();
+            expect(snapshot.viewport.w, 'viewport width').toBe(size.width);
+            expect(snapshot.labels.filter((l) => l.visible).length, 'visible labels').toBeGreaterThan(0);
+          },
+        );
+      }
+    });
+  }
+
+  test.describe('panned 1600×900', () => {
+    test.use({ viewport: { width: 1600, height: 900 } });
+
+    test(
+      'with the spire panned near the top edge the AI label is visible, pinned and clear of the panels (TC-TOWN-107)',
+      { tag: [Tag.regression] },
+      async ({ town, apiContextFor, adminApi, cleanup }) => {
+        await openPausedTown(town, { apiContextFor, adminApi, cleanup });
+        await fillPlaza(town);
+        await town.home.expectLabelsSettled();
+        const before = (await town.home.labels()).labels.find((l) => l.id === 'ai');
+        expect(before, 'ai label').toBeDefined();
+        expect(before!.pinned, 'not pinned at the default view').toBe(false);
+
+        // The scene follows the pointer: drag up from the canvas middle (no panel there) so the label home lies above the top edge.
+        const canvas = await town.home.canvasSize();
+        await town.home.dragCanvas({ x: canvas.width / 2, y: canvas.height / 2 }, 0, -(before!.rect[1] + 20));
+
+        await expect
+          .poll(
+            async () => {
+              const snapshot = await town.home.labels();
+              const ai = snapshot.labels.find((l) => l.id === 'ai');
+              return {
+                settled: snapshot.settled,
+                visible: ai?.visible,
+                pinned: ai?.pinned,
+                problems: freeAreaViolations(snapshot),
+              };
+            },
+            { message: 'ai label pinned and visible with every label in the free area', timeout: 20_000 },
+          )
+          .toEqual({ settled: true, visible: true, pinned: true, problems: [] });
+      },
+    );
+  });
+
+  test(
+    'with the camera still and the town running no label target is ever anything but 0 or 1 (TC-TOWN-108)',
+    { tag: [Tag.regression] },
+    async ({ town }) => {
+      await town.home.gotoSimulated();
+      await town.home.expectLabelsSettled();
+
+      const sample = await town.home.sampleLabelTargets(4000);
+
+      expect(sample.frames, 'frames sampled').toBeGreaterThan(10);
+      expect(
+        sample.targets.every((t) => t === 0 || t === 1),
+        `targets seen ${sample.targets.join(', ')}`,
+      ).toBe(true);
+      expect(sample.targets, 'visible labels are targeted at 1').toContain(1);
     },
   );
 });

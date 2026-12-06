@@ -104,8 +104,19 @@ const LabelsSchema = z.object({
       hit: z.boolean(),
       rect: Rect4,
       leader: Rect4.nullable(),
+      /** Horizontal shift in px that keeps the label inside the free area. */
+      nudge: z.number(),
+      /** True when the AI label slid down from its home y under a panel or the top edge. */
+      pinned: z.boolean(),
+      /** Why the label is hidden: 'free' (no room in the free area) or 'clash'; null while shown. */
+      reason: z.enum(['free', 'clash']).nullable(),
+      visible: z.boolean(),
+      /** AI label only: its three chips (ai, stt, tts). */
+      chips: z.array(z.object({ id: z.string(), rect: Rect4 })).optional(),
     }),
   ),
+  viewport: z.object({ w: z.number(), h: z.number(), margin: z.number() }),
+  occluders: z.array(z.object({ id: z.string(), rect: Rect4 })),
   obstacles: z.array(z.object({ id: z.string(), owner: z.string(), active: z.boolean(), rect: Rect4 })),
 });
 export type LabelsSnapshot = z.infer<typeof LabelsSchema>;
@@ -357,8 +368,13 @@ export class TownPage extends BasePage {
 
   /** Pauses the town and waits until the page has settled the frame (the toggle then reads "Play"). */
   async pause(): Promise<void> {
+    // Short landscape screens open with the title panel minimised, which hides the toggle: open it, press, minimise again.
+    const headToggle = this.page.locator('#head-toggle');
+    const hidden = !(await this.playToggle.isVisible());
+    if (hidden) await headToggle.click();
     await this.playToggle.click();
     await expect(this.playToggle).toHaveText('Play');
+    if (hidden) await headToggle.click();
     await this.nextFrames(2);
   }
 
@@ -736,6 +752,41 @@ export class TownPage extends BasePage {
           requestAnimationFrame(tick);
         }),
       { el: handle, frames: maxFrames },
+    );
+  }
+
+  /** Drags the canvas with a real mouse from a canvas point by (dx, dy) screen px; the scene follows the pointer. */
+  async dragCanvas(from: { x: number; y: number }, dx: number, dy: number): Promise<void> {
+    const box = await this.canvas.boundingBox();
+    expect(box).not.toBeNull();
+    await this.page.mouse.move(box!.x + from.x, box!.y + from.y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(box!.x + from.x + dx / 2, box!.y + from.y + dy / 2, { steps: 4 });
+    await this.page.mouse.move(box!.x + from.x + dx, box!.y + from.y + dy, { steps: 4 });
+    await this.page.mouse.up();
+  }
+
+  /**
+   * Reads every label's `target` on each animation frame for `ms` of wall time with the camera untouched, and returns
+   * the distinct values seen (rounded to 3 decimals) plus the number of frames sampled.
+   */
+  async sampleLabelTargets(ms: number): Promise<{ frames: number; targets: number[] }> {
+    return this.page.evaluate(
+      (duration) =>
+        new Promise<{ frames: number; targets: number[] }>((resolve) => {
+          const town = (window as unknown as { brainTown: { labels(): { labels: { target: number }[] } } }).brainTown;
+          const seen = new Set<number>();
+          let frames = 0;
+          const start = performance.now();
+          const tick = () => {
+            frames += 1;
+            for (const l of town.labels().labels) seen.add(l.target);
+            if (performance.now() - start >= duration) return resolve({ frames, targets: [...seen].sort() });
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }),
+      ms,
     );
   }
 

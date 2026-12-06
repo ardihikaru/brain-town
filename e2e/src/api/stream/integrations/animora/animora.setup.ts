@@ -20,10 +20,25 @@ function loadStack(): AnimoraStack | undefined {
 
 const stack = loadStack();
 
+const STATUS_FILE = path.resolve(STACK_DIR, '..', 'animora-status.json');
+
+/** Why the Animora services are missing, from the status stack.sh wrote (which paths it tried for which ref). */
+function skipReason(): string {
+  const fix =
+    'set ANIMORA_REPO_DIR=/path/to/animora (shell or e2e/env/.env.local) and ANIMORA_REF=<branch with the Brain Town emitter>';
+  if (!fs.existsSync(STATUS_FILE))
+    return `the Animora services are not part of this stack (no .stack/animora-status.json); ${fix}`;
+  try {
+    const s = JSON.parse(fs.readFileSync(STATUS_FILE, 'utf8')) as { reason?: string | null };
+    return `the Animora services are not part of this stack: ${s.reason ?? 'unknown reason'}; ${fix}`;
+  } catch {
+    return `the Animora services are not part of this stack (unreadable animora-status.json); ${fix}`;
+  }
+}
+
 /** False when the stack was started without the Animora repo (stack.sh warned). The both-sides specs skip then. */
 export const ANIMORA_AVAILABLE = stack !== undefined;
-export const ANIMORA_SKIP_REASON =
-  'the Animora services are not part of this stack: stack.sh did not find the Animora repo with the Brain Town emitter (set ANIMORA_REPO_DIR / ANIMORA_REF)';
+export const ANIMORA_SKIP_REASON = skipReason();
 
 export interface AnimoraTarget {
   /** The real Animora server (public feed). */

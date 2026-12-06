@@ -29,4 +29,18 @@ trap 'exit 130' INT TERM
 
 bash "$HERE/stack.sh" up || exit 1
 "$@"
-exit $?
+rc=$?
+
+# Run summary: say loudly when the Animora both-sides specs could not run (status written by stack.sh, removed by `down`).
+node -e '
+  const f = ".stack/animora-status.json";
+  const fs = require("node:fs");
+  if (!fs.existsSync(f)) process.exit(0);
+  const s = JSON.parse(fs.readFileSync(f, "utf8"));
+  if (s.available) process.exit(0);
+  console.log("");
+  console.log("⚠ The 8 Animora both-sides specs (TC-INTG-130..136, TC-TOWN-063) were SKIPPED, not run: " + s.reason);
+  console.log("⚠ Set ANIMORA_REPO_DIR=/path/to/animora (shell or env/.env.local) and ANIMORA_REF=" + s.ref + " (or the branch with the emitter); REQUIRE_ANIMORA=1 makes the run fail instead.");
+  console.log("");
+' 2>/dev/null || true
+exit $rc
