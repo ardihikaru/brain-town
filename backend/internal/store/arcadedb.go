@@ -66,6 +66,37 @@ func (a *Arcade) query(ctx context.Context, sql string, params map[string]any) (
 	return out.Result, err
 }
 
+// loadPage is the page size of the startup loads. ArcadeDB's HTTP query endpoint silently truncates an unbounded
+// result at 20000 rows, so every type that can grow (Seen holds a key per accepted event, ~60k at 30-day
+// retention) is read with keyset pagination on its unique key instead of one SELECT. Tests lower it.
+var loadPage = 10000
+
+// maxLoadPages guards the loop against a broken database that never returns a short page.
+const maxLoadPages = 10000
+
+// queryAll reads every row of a type through its unique key field (an indexed STRING), loadPage rows at a time.
+func (a *Arcade) queryAll(ctx context.Context, proj, typ, key string) ([]map[string]any, error) {
+	var all []map[string]any
+	last := ""
+	for page := 0; page < maxLoadPages; page++ {
+		sql := fmt.Sprintf("SELECT %sFROM %s WHERE %s > :last ORDER BY %s LIMIT %d", proj, typ, key, key, loadPage)
+		rows, err := a.query(ctx, sql, map[string]any{"last": last})
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, rows...)
+		if len(rows) < loadPage {
+			return all, nil
+		}
+		next := str(rows[len(rows)-1], key)
+		if next <= last {
+			return nil, fmt.Errorf("arcadedb: %s pagination did not advance at %q", typ, last)
+		}
+		last = next
+	}
+	return nil, fmt.Errorf("arcadedb: %s has more than %d pages", typ, maxLoadPages)
+}
+
 const schema = `
 CREATE VERTEX TYPE Integration IF NOT EXISTS;
 CREATE PROPERTY Integration.id IF NOT EXISTS STRING;
@@ -120,7 +151,7 @@ func jsonStr(v any) string                  { b, _ := json.Marshal(v); return st
 
 func (a *Arcade) Load(ctx context.Context) (Snapshot, error) {
 	var sn Snapshot
-	rows, err := a.query(ctx, "SELECT FROM Integration", nil)
+	rows, err := a.queryAll(ctx, "", "Integration", "id")
 	if err != nil {
 		return sn, err
 	}
@@ -133,7 +164,7 @@ func (a *Arcade) Load(ctx context.Context) (Snapshot, error) {
 		_ = json.Unmarshal([]byte(str(r, "repos")), &g.Repos) // absent on records written before per-repo state
 		sn.Integrations = append(sn.Integrations, g)
 	}
-	if rows, err = a.query(ctx, "SELECT FROM Consumer", nil); err != nil {
+	if rows, err = a.queryAll(ctx, "", "Consumer", "id"); err != nil {
 		return sn, err
 	}
 	for _, r := range rows {
@@ -142,13 +173,13 @@ func (a *Arcade) Load(ctx context.Context) (Snapshot, error) {
 		_ = json.Unmarshal([]byte(str(r, "scope")), &c.Scope)
 		sn.Consumers = append(sn.Consumers, c)
 	}
-	if rows, err = a.query(ctx, "SELECT FROM Org", nil); err != nil {
+	if rows, err = a.queryAll(ctx, "", "Org", "key"); err != nil {
 		return sn, err
 	}
 	for _, r := range rows {
 		sn.Orgs = append(sn.Orgs, Org{Key: str(r, "key"), Visibility: str(r, "visibility"), Alias: str(r, "alias")})
 	}
-	if rows, err = a.query(ctx, "SELECT FROM Product", nil); err != nil {
+	if rows, err = a.queryAll(ctx, "", "Product", "key"); err != nil {
 		return sn, err
 	}
 	for _, r := range rows {
@@ -168,7 +199,7 @@ func (a *Arcade) Load(ctx context.Context) (Snapshot, error) {
 		sn.Events = append(sn.Events, e)
 	}
 	sn.Seen = map[string]time.Time{}
-	if rows, err = a.query(ctx, "SELECT k, at FROM Seen", nil); err != nil {
+	if rows, err = a.queryAll(ctx, "k, at ", "Seen", "k"); err != nil {
 		return sn, err
 	}
 	for _, r := range rows {

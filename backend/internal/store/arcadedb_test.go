@@ -278,3 +278,51 @@ func TestArcadeMigratesAnimoraProduct(t *testing.T) {
 	st3.Flush()
 	check("after third start")
 }
+
+// A Seen table past ArcadeDB's 20000-row HTTP truncation must load completely, including keys with the \x00
+// separator, and a key written last must still dedupe after the reload.
+func TestArcadeLoadsMoreThanTruncationLimitOfSeen(t *testing.T) {
+	a := arcade(t)
+	st, err := New(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const total = 20500
+	for i := 0; i < total-1; i++ {
+		if !st.ClaimDelivery("gh-1", fmt.Sprintf("d%05d", i)) {
+			t.Fatalf("claim %d", i)
+		}
+		if i%500 == 499 {
+			if err := st.Flush(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, ok := st.AddAccepted(Accept{Integration: "zzz", Kind: "qa", Key: "last", ID: "last", Type: "qa.step", At: time.Now(), Raw: map[string]any{}}); !ok {
+		t.Fatal("last key not accepted")
+	}
+	if err := st.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, a, "SELECT count(*) AS c FROM Seen"); n != total {
+		t.Fatalf("Seen rows written = %d, want %d", n, total)
+	}
+	if n := len(rows(t, a, "SELECT k, at FROM Seen")); n != 20000 {
+		t.Logf("unbounded SELECT returned %d rows (expected the 20000 truncation)", n)
+	} else {
+		t.Logf("unbounded SELECT returned %d of %d rows: the truncation the pagination works around", n, total)
+	}
+	st2, err := New(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(st2.s.Seen); n != total {
+		t.Fatalf("Seen after reload = %d, want %d", n, total)
+	}
+	if !st2.Seen("gh-1", "d00000") || !st2.Seen("gh-1", "d20498") || !st2.Seen("zzz", "last") {
+		t.Error("a dedupe key was lost after reload")
+	}
+	if _, ok := st2.AddAccepted(Accept{Integration: "zzz", Kind: "qa", Key: "last", ID: "last2", Type: "qa.step", At: time.Now(), Raw: map[string]any{}}); ok {
+		t.Error("the last-written key was accepted twice after reload")
+	}
+}
