@@ -21,9 +21,11 @@ type fakeArcade struct {
 	mu     sync.Mutex
 	cap    int
 	tables map[string][]map[string]any
+	// failKeyRange makes a `WHERE k > :last` read answer 500 NullPointerException, as the broken Seen[k] index did.
+	failKeyRange bool
 }
 
-var selRe = regexp.MustCompile(`^SELECT (?:k, at )?FROM (\w+)(?: WHERE (\w+) > :last)?(?: ORDER BY (\w+)( DESC)?)?(?: LIMIT (\d+))?$`)
+var selRe = regexp.MustCompile(`^SELECT (?:k, at )?FROM (\w+)(?: WHERE (\w+) > :last)?(?: ORDER BY (\w+)( DESC)?)?(?: LIMIT (\d+))?(?: SKIP (\d+))?$`)
 
 func (f *fakeArcade) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -38,7 +40,18 @@ func (f *fakeArcade) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.failKeyRange && m[2] == "k" {
+		http.Error(w, `{"error":"Error on transaction commit","exception":"java.lang.NullPointerException"}`, 500)
+		return
+	}
 	rows := append([]map[string]any(nil), f.tables[m[1]]...)
+	if m[6] != "" {
+		skip, _ := strconv.Atoi(m[6])
+		if skip > len(rows) {
+			skip = len(rows)
+		}
+		rows = rows[skip:]
+	}
 	if m[2] != "" {
 		last, _ := body.Params["last"].(string)
 		kept := rows[:0]
@@ -176,4 +189,35 @@ func TestSeenMemoryEstimate(t *testing.T) {
 	runtime.ReadMemStats(&after)
 	t.Logf("%d Seen keys: %.1f MB heap", n, float64(after.HeapAlloc-before.HeapAlloc)/1e6)
 	runtime.KeepAlive(m)
+}
+
+// A database whose Seen[k] index fails every range scan still loads every key, because Seen is read by bucket scan.
+func TestLoadSeenWhenTheKeyIndexCannotBeRangeScanned(t *testing.T) {
+	withPage(t, 4)
+	f := &fakeArcade{cap: 5, failKeyRange: true, tables: map[string][]map[string]any{}}
+	now := time.Now().UTC()
+	for i := 0; i < 11; i++ { // two full pages and a short one; the server cuts an unbounded read at 5
+		f.tables["Seen"] = append(f.tables["Seen"], map[string]any{"k": fmt.Sprintf("int\x00id%02d", i), "at": now.Format(TimeFmt)})
+	}
+	st := fakeStore(t, f)
+	if n := len(st.s.Seen); n != 11 {
+		t.Fatalf("with a failing key-range scan loaded %d Seen keys, want 11", n)
+	}
+	for _, id := range []string{"id00", "id05", "id10"} {
+		if !st.Seen("int", id) {
+			t.Errorf("%s not loaded", id)
+		}
+	}
+}
+
+// A Seen table that ends on a full page needs one empty page to stop; the scan must not loop or drop a key.
+func TestLoadSeenScanEndsOnAFullPage(t *testing.T) {
+	withPage(t, 3)
+	f := &fakeArcade{cap: 100, tables: map[string][]map[string]any{}}
+	for i := 0; i < 6; i++ {
+		f.tables["Seen"] = append(f.tables["Seen"], map[string]any{"k": fmt.Sprintf("k%d", i), "at": time.Now().UTC().Format(TimeFmt)})
+	}
+	if n := len(fakeStore(t, f).s.Seen); n != 6 {
+		t.Fatalf("loaded %d, want 6", n)
+	}
 }

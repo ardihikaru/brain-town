@@ -68,7 +68,8 @@ func (a *Arcade) query(ctx context.Context, sql string, params map[string]any) (
 
 // loadPage is the page size of the startup loads. ArcadeDB's HTTP query endpoint silently truncates an unbounded
 // result at 20000 rows, so every type that can grow (Seen holds a key per accepted event, ~60k at 30-day
-// retention) is read with keyset pagination on its unique key instead of one SELECT. Tests lower it.
+// retention) is read in pages instead of one SELECT: keyset pagination on its unique key (queryAll), or a bucket
+// scan where the key index cannot be trusted (queryScan). Tests lower it.
 var loadPage = 10000
 
 // maxLoadPages guards the loop against a broken database that never returns a short page.
@@ -93,6 +94,26 @@ func (a *Arcade) queryAll(ctx context.Context, proj, typ, key string) ([]map[str
 			return nil, fmt.Errorf("arcadedb: %s pagination did not advance at %q", typ, last)
 		}
 		last = next
+	}
+	return nil, fmt.Errorf("arcadedb: %s has more than %d pages", typ, maxLoadPages)
+}
+
+// queryScan reads every row of a type loadPage rows at a time with LIMIT/SKIP and no WHERE or ORDER BY, so no
+// index is walked: a bucket scan. Seen uses it because ArcadeDB 26.7.2 answered 500 NullPointerException to
+// every range scan (`k > :last`) on the Seen[k] index of a 58k-key database, even after the index was rebuilt,
+// while the rows themselves read fine. It is safe only where nothing writes the type meanwhile, as at startup.
+func (a *Arcade) queryScan(ctx context.Context, proj, typ string) ([]map[string]any, error) {
+	var all []map[string]any
+	for page := 0; page < maxLoadPages; page++ {
+		sql := fmt.Sprintf("SELECT %sFROM %s LIMIT %d SKIP %d", proj, typ, loadPage, page*loadPage)
+		rows, err := a.query(ctx, sql, nil)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, rows...)
+		if len(rows) < loadPage {
+			return all, nil
+		}
 	}
 	return nil, fmt.Errorf("arcadedb: %s has more than %d pages", typ, maxLoadPages)
 }
@@ -199,7 +220,7 @@ func (a *Arcade) Load(ctx context.Context) (Snapshot, error) {
 		sn.Events = append(sn.Events, e)
 	}
 	sn.Seen = map[string]time.Time{}
-	if rows, err = a.queryAll(ctx, "k, at ", "Seen", "k"); err != nil {
+	if rows, err = a.queryScan(ctx, "k, at ", "Seen"); err != nil {
 		return sn, err
 	}
 	for _, r := range rows {
