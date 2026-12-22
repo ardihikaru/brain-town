@@ -110,6 +110,14 @@ ENV_FILE=.env.prod docker compose -p brain-town-prod --env-file .env.prod up -d 
 curl -fsS http://<bind-addr>:19202/healthz && curl -fsS http://<bind-addr>:18202/healthz
 ```
 
+### Outage alert
+
+`deploy/monitor/outage-alert.py` checks health URLs every minute and tells a chat group after three failures in a
+row, every six hours after that, and on recovery. It also reports changes the database refused. Run it from cron on a
+machine **outside** the network the services are in; its docstring has the setup. Unsent messages are kept, so when the
+chat gateway is in the same outage the message arrives once the gateway is back.
+Test: `python3 deploy/monitor/outage_alert_test.py`.
+
 ### Check
 
 ```bash
