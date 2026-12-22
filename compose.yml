@@ -11,7 +11,8 @@ services:
     build:
       context: .
       dockerfile: deploy/Dockerfile
-    image: brain-town-web:${BRAIN_TOWN_MODE:-local}
+    # scripts/deploy.sh sets WEB_TAG / API_TAG (content hashes); without them the tag is the mode, as before.
+    image: brain-town-web:${WEB_TAG:-${BRAIN_TOWN_MODE:-local}}
     restart: unless-stopped
     # Runtime settings (mode, public URL). Only the api service reads the admin credentials.
     env_file:
@@ -33,8 +34,10 @@ services:
   api:
     build:
       context: backend
-    image: brain-town-api:${BRAIN_TOWN_MODE:-local}
+    image: brain-town-api:${API_TAG:-${BRAIN_TOWN_MODE:-local}}
     restart: unless-stopped
+    # A ceiling, not a wait: time for the last database write before Docker kills the process.
+    stop_grace_period: 30s
     environment:
       LISTEN_ADDR: ":8081"
       ARCADEDB_URL: ${ARCADEDB_URL:-}

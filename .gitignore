@@ -6,3 +6,6 @@
 .claude/settings.local.json
 
 .claude/worktrees/
+
+# Image tags written on a server by scripts/deploy.sh
+.deploy/
