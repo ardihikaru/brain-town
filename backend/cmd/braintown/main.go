@@ -39,6 +39,7 @@ func main() {
 	admin.New(st, h, cfg).Routes(mux)
 
 	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute}
+	srv.RegisterOnShutdown(h.Close) // open SSE streams end now instead of when their clients leave
 	stop := make(chan struct{})
 	storeDone, done := make(chan struct{}), make(chan struct{})
 	go func() { st.Run(stop); close(storeDone) }()

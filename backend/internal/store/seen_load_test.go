@@ -23,6 +23,8 @@ type fakeArcade struct {
 	tables map[string][]map[string]any
 	// failKeyRange makes a `WHERE k > :last` read answer 500 NullPointerException, as the broken Seen[k] index did.
 	failKeyRange bool
+	// failTypes makes any read of the named type answer 500.
+	failTypes map[string]bool
 }
 
 var selRe = regexp.MustCompile(`^SELECT (?:k, at )?FROM (\w+)(?: WHERE (\w+) > :last)?(?: ORDER BY (\w+)( DESC)?)?(?: LIMIT (\d+))?(?: SKIP (\d+))?$`)
@@ -40,6 +42,10 @@ func (f *fakeArcade) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.failTypes[m[1]] {
+		http.Error(w, `{"error":"boom `+m[1]+`"}`, 500)
+		return
+	}
 	if f.failKeyRange && m[2] == "k" {
 		http.Error(w, `{"error":"Error on transaction commit","exception":"java.lang.NullPointerException"}`, 500)
 		return

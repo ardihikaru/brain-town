@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ardihikaru/brain-town/backend/internal/consumer"
@@ -170,12 +171,39 @@ func num(m map[string]any, k string) int64  { f, _ := m[k].(float64); return int
 func parseT(s string) time.Time             { t, _ := time.Parse(TimeFmt, s); return t }
 func jsonStr(v any) string                  { b, _ := json.Marshal(v); return string(b) }
 
+// Load reads the whole database. The seven reads are independent, so they run concurrently (startup over a
+// high-latency link is bound by round trips, not bandwidth); the rows are decoded afterwards in the original
+// order, so the Snapshot is the same as a serial read. The first error in that order wins.
 func (a *Arcade) Load(ctx context.Context) (Snapshot, error) {
 	var sn Snapshot
-	rows, err := a.queryAll(ctx, "", "Integration", "id")
-	if err != nil {
-		return sn, err
+	reads := []func() ([]map[string]any, error){
+		func() ([]map[string]any, error) { return a.queryAll(ctx, "", "Integration", "id") },
+		func() ([]map[string]any, error) { return a.queryAll(ctx, "", "Consumer", "id") },
+		func() ([]map[string]any, error) { return a.queryAll(ctx, "", "Org", "key") },
+		func() ([]map[string]any, error) { return a.queryAll(ctx, "", "Product", "key") },
+		func() ([]map[string]any, error) {
+			return a.query(ctx, fmt.Sprintf("SELECT FROM Event ORDER BY seq DESC LIMIT %d", maxEvents), nil)
+		},
+		func() ([]map[string]any, error) { return a.queryScan(ctx, "k, at ", "Seen") },
+		func() ([]map[string]any, error) { return a.query(ctx, "SELECT FROM Meta", nil) },
 	}
+	res := make([][]map[string]any, len(reads))
+	errs := make([]error, len(reads))
+	var wg sync.WaitGroup
+	for i, rd := range reads {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res[i], errs[i] = rd()
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return sn, err
+		}
+	}
+	rows := res[0]
 	for _, r := range rows {
 		g := Integration{ID: str(r, "id"), Kind: str(r, "kind"), Name: str(r, "name"), Org: str(r, "org"), FeedURL: str(r, "feedUrl"),
 			TokenHash: str(r, "tokenHash"), TokenHint: str(r, "tokenHint"), CreatedAt: parseT(str(r, "createdAt")),
@@ -185,32 +213,24 @@ func (a *Arcade) Load(ctx context.Context) (Snapshot, error) {
 		_ = json.Unmarshal([]byte(str(r, "repos")), &g.Repos) // absent on records written before per-repo state
 		sn.Integrations = append(sn.Integrations, g)
 	}
-	if rows, err = a.queryAll(ctx, "", "Consumer", "id"); err != nil {
-		return sn, err
-	}
+	rows = res[1]
 	for _, r := range rows {
 		c := consumer.Consumer{ID: str(r, "id"), Name: str(r, "name"), TokenHash: str(r, "tokenHash"), TokenHint: str(r, "tokenHint"),
 			CreatedAt: parseT(str(r, "createdAt")), LastSeenAt: parseT(str(r, "lastSeenAt"))}
 		_ = json.Unmarshal([]byte(str(r, "scope")), &c.Scope)
 		sn.Consumers = append(sn.Consumers, c)
 	}
-	if rows, err = a.queryAll(ctx, "", "Org", "key"); err != nil {
-		return sn, err
-	}
+	rows = res[2]
 	for _, r := range rows {
 		sn.Orgs = append(sn.Orgs, Org{Key: str(r, "key"), Visibility: str(r, "visibility"), Alias: str(r, "alias")})
 	}
-	if rows, err = a.queryAll(ctx, "", "Product", "key"); err != nil {
-		return sn, err
-	}
+	rows = res[3]
 	for _, r := range rows {
 		p := Product{Key: str(r, "key"), Org: str(r, "org"), Name: str(r, "name"), Visibility: str(r, "visibility"), Alias: str(r, "alias"), Hall: str(r, "hall")}
 		_ = json.Unmarshal([]byte(str(r, "sources")), &p.Sources)
 		sn.Products = append(sn.Products, p)
 	}
-	if rows, err = a.query(ctx, fmt.Sprintf("SELECT FROM Event ORDER BY seq DESC LIMIT %d", maxEvents), nil); err != nil {
-		return sn, err
-	}
+	rows = res[4]
 	for i := len(rows) - 1; i >= 0; i-- {
 		r := rows[i]
 		e := Event{Seq: num(r, "seq"), ID: str(r, "eventId"), Integration: str(r, "integration"), Kind: str(r, "kind"), Type: str(r, "type"),
@@ -220,15 +240,11 @@ func (a *Arcade) Load(ctx context.Context) (Snapshot, error) {
 		sn.Events = append(sn.Events, e)
 	}
 	sn.Seen = map[string]time.Time{}
-	if rows, err = a.queryScan(ctx, "k, at ", "Seen"); err != nil {
-		return sn, err
-	}
+	rows = res[5]
 	for _, r := range rows {
 		sn.Seen[str(r, "k")] = parseT(str(r, "at"))
 	}
-	if rows, err = a.query(ctx, "SELECT FROM Meta", nil); err != nil {
-		return sn, err
-	}
+	rows = res[6]
 	for _, r := range rows {
 		switch str(r, "name") {
 		case "settings":

@@ -579,6 +579,8 @@ func (a *API) stream(admin bool) http.HandlerFunc {
 				fmt.Fprint(w, ": heartbeat\n\n")
 			case <-r.Context().Done():
 				return
+			case <-a.Hub.Done():
+				return
 			}
 			fl.Flush()
 		}
