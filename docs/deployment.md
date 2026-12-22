@@ -26,18 +26,20 @@ Without Docker: `python3 -m http.server -d web 8080`, then open `/town/` and `/b
 - `/api/`, `/ingest/`, `/events` and `/admin/events` are proxied to the `api` service (port
   8081, not published). SSE is unbuffered with a 1 h read timeout. If `api` is down the pages
   still serve and the back-office falls back to sample data.
-- Image: `nginx:1.30.7-alpine3.24`, read-only root filesystem, 64 MB memory cap.
-- `api`: static Go binary on `scratch`, read-only root, 64 MB cap. Data lives in ArcadeDB
+- Image: `nginx:1.30.7-alpine3.24-slim`, read-only root filesystem, 64 MB memory cap.
+- `api`: static Go binary on `scratch`, read-only root, 256 MB cap. Data lives in ArcadeDB
   (`ARCADEDB_*`, see `.env.example`). It refuses to start without `ADMIN_EMAIL` and
   `ADMIN_PASSWORD`, and in `prod` mode without `ARCADEDB_URL`.
 - Locally, `docker compose --profile db up --build` also runs an ArcadeDB container. Production
   uses the existing ArcadeDB and does not run that service.
 - The edge vhost must forward `/ingest/`, `/events`, `/admin/events`, `/consumer/events` and
   `/api/` to the same upstream and must not buffer the streams (`proxy_buffering off`).
-- HTML is sent with `Cache-Control: no-cache`, so a redeploy shows at once.
+- HTML is sent with `Cache-Control: no-cache`, so a redeploy shows at once. An unchanged page answers `304`. HTML and
+  SVG files are compressed when the image is built and sent as they are to `https://town.mfardiansyah.id`.
+- On stop, both services end open SSE streams at once (web after 1 s); browsers reconnect by themselves.
 - Brand assets are served from `/brand/`, plus `/favicon.ico` and `/apple-touch-icon.png`, with a
-  one-week cache. The link-preview tags in the HTML are rewritten to the requested host, so the
-  edge must forward `Host` and `X-Forwarded-Proto`.
+  one-week cache. The link-preview tags in the HTML are rewritten when another host is
+  requested, so the edge must forward `Host` and `X-Forwarded-Proto`.
 - TLS and the public hostname belong to the reverse proxy in front.
 
 `compose.yml` runs one project per environment, each with its own env file:
@@ -79,6 +81,22 @@ ENV_FILE=.env.demo docker compose -p brain-town-demo --env-file .env.demo up -d 
   integration; above that the API answers `429` with `Retry-After` and senders retry.
 
 ### Redeploy after merging to `main`
+
+From a clean, up-to-date `main` on your own machine (needs Docker with buildx, and SSH access to the app host):
+
+```bash
+scripts/deploy.sh <ssh-host> all               # demo, then prod once demo is healthy
+scripts/deploy.sh <ssh-host> demo              # one environment
+scripts/deploy.sh <ssh-host> --rollback prod   # back to the last healthy version before this one
+```
+
+The images are built locally and sent over SSH while the old containers keep serving; only the swap interrupts
+service. An image tag is a hash of the files in the image, so a service that did not change is not built, sent or
+restarted, and demo and prod run the same image. The server keeps the tags in use in `.deploy/` (git-ignored) and the
+3 newest images of each service. The API keeps its working set in memory, so two copies cannot overlap: a short gap
+remains while it restarts, and senders retry.
+
+Fallback, building on the server (rollback does not know about versions deployed this way):
 
 ```bash
 cd ~/devel/projects/brain-town && git pull --ff-only
