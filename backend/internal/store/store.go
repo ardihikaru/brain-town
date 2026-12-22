@@ -222,7 +222,8 @@ func (st *Store) Run(stop <-chan struct{}) {
 	}
 }
 
-// Flush writes the queue to the database. On failure the ops stay queued and are retried.
+// Flush writes the queue to the database, one transaction's worth at a time. On failure the ops not yet confirmed
+// stay queued and are retried; the chunks before them are done and are not sent again.
 func (st *Store) Flush() error {
 	if st.p == nil {
 		return nil
@@ -236,12 +237,16 @@ func (st *Store) Flush() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := st.p.Apply(ctx, ops); err != nil {
-		log.Printf("store: write failed, %d changes kept for retry: %v", len(ops), err)
-		st.mu.Lock()
-		st.ops = append(ops, st.ops...)
-		st.mu.Unlock()
-		return err
+	for len(ops) > 0 {
+		n := min(len(ops), applyChunk)
+		if err := st.p.Apply(ctx, ops[:n]); err != nil {
+			log.Printf("store: write failed, %d changes kept for retry: %v", len(ops), err)
+			st.mu.Lock()
+			st.ops = append(ops, st.ops...)
+			st.mu.Unlock()
+			return err
+		}
+		ops = ops[n:]
 	}
 	return nil
 }

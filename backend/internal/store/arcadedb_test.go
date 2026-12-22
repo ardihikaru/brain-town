@@ -326,3 +326,94 @@ func TestArcadeLoadsMoreThanTruncationLimitOfSeen(t *testing.T) {
 		t.Error("the last-written key was accepted twice after reload")
 	}
 }
+
+// lostReply applies to the real persister, then reports a timeout: the commit landed, its reply did not.
+type lostReply struct {
+	*Arcade
+	lose bool
+}
+
+func (l *lostReply) Apply(ctx context.Context, ops []Op) error {
+	if err := l.Arcade.Apply(ctx, ops); err != nil {
+		return err
+	}
+	if l.lose {
+		l.lose = false
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+// Production, 2026-12-22: one lost reply made every later write fail as a duplicate Event[seq].
+func TestArcadeRetryAfterALostReplyKeepsOneEvent(t *testing.T) {
+	a := arcade(t)
+	p := &lostReply{Arcade: a}
+	st, err := New(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i, _ := st.CreateIntegration("qa", "QA", "")
+	accept := func(id string) {
+		if _, ok := st.AddAccepted(Accept{Integration: i.ID, Kind: "qa", Key: id, ID: id, Type: "qa.step", At: time.Now(),
+			Product: "sipreport", Org: "sismedika", Raw: map[string]any{"id": id}}); !ok {
+			t.Fatal("not accepted")
+		}
+	}
+	accept("e1")
+	p.lose = true
+	if st.Flush() == nil {
+		t.Fatal("expected the lost reply to be an error")
+	}
+	accept("e2")
+	if err := st.Flush(); err != nil {
+		t.Fatalf("the retry was refused: %v", err)
+	}
+	for _, typ := range []string{"Event", "PRODUCED", "ABOUT"} {
+		if n := count(t, a, "SELECT count(*) AS c FROM "+typ); n != 2 {
+			t.Errorf("%s = %d, want 2", typ, n)
+		}
+	}
+	if n := count(t, a, "SELECT count(*) AS c FROM Event WHERE eventId = 'e1'"); n != 1 {
+		t.Errorf("e1 stored %d times", n)
+	}
+}
+
+// failOnCall fails one Apply call and records what every call carried.
+type failOnCall struct {
+	fakePersister
+	fail  int
+	calls [][]Op
+}
+
+func (f *failOnCall) Apply(_ context.Context, ops []Op) error {
+	f.calls = append(f.calls, append([]Op(nil), ops...))
+	if len(f.calls) == f.fail {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+func TestFlushKeepsOnlyTheUnconfirmedChunks(t *testing.T) {
+	p := &failOnCall{fail: 2}
+	st := &Store{p: p}
+	for i := 0; i < 2*applyChunk+50; i++ {
+		st.ops = append(st.ops, Op{Kind: OpSeen, Key: fmt.Sprint(i)})
+	}
+	if st.Flush() == nil {
+		t.Fatal("expected a write error")
+	}
+	if len(st.ops) != applyChunk+50 || st.ops[0].Key != fmt.Sprint(applyChunk) {
+		t.Fatalf("kept %d ops from %q; want the %d not confirmed", len(st.ops), st.ops[0].Key, applyChunk+50)
+	}
+	if err := st.Flush(); err != nil || len(st.ops) != 0 || len(p.calls) != 4 {
+		t.Fatalf("second flush: err %v, %d left, %d calls", err, len(st.ops), len(p.calls))
+	}
+}
+
+func TestBuildScriptReplacesAnEventSentTwice(t *testing.T) {
+	sql, _ := buildScript([]Op{{Kind: OpEvent, Event: &Event{Seq: 7}}})
+	del, ins := strings.Index(sql, "DELETE VERTEX FROM Event WHERE seq=:p0_seq"), strings.Index(sql, "INSERT INTO Event")
+	if del < 0 || ins < del {
+		t.Errorf("the event insert is not safe to retry: %s", sql)
+	}
+}
