@@ -17,10 +17,11 @@ counts as automated: it passes while the bug exists and turns red when the bug i
 | [Feed puller (feed)](feed.md)                                 |     5 |   2 |   3 |         3 |       0 |       1 |           0 |    1 |         60% |
 | [Ingest (ingest)](ingest.md)                                  |    70 |  36 |  34 |        70 |       0 |       0 |           0 |    0 |        100% |
 | [mfardiansyah.id integration (integrations)](integrations.md) |   109 |  51 |  58 |       106 |       0 |       0 |           3 |    0 |         97% |
+| [Served pages (pages)](pages.md)                              |    14 |  12 |   2 |        14 |       0 |       0 |           0 |    0 |        100% |
 | [Event streams (stream)](stream.md)                           |    39 |  32 |   7 |        38 |       0 |       0 |           0 |    1 |         97% |
-| [Back-office (web)](web-backoffice.md)                        |    75 |  62 |  13 |        75 |       0 |       0 |           0 |    0 |        100% |
-| [Town (web)](web-town.md)                                     |    29 |  25 |   4 |        29 |       0 |       0 |           0 |    0 |        100% |
-| **Total**                                                     |   379 | 237 | 142 |       372 |       0 |       1 |           4 |    2 |         98% |
+| [Back-office (web)](web-backoffice.md)                        |    77 |  64 |  13 |        77 |       0 |       0 |           0 |    0 |        100% |
+| [Town (web)](web-town.md)                                     |    56 |  52 |   4 |        56 |       0 |       0 |           0 |    0 |        100% |
+| **Total**                                                     |   422 | 278 | 144 |       415 |       0 |       1 |           4 |    2 |         98% |
 
 <!-- coverage:end -->
 
@@ -46,5 +47,6 @@ Refresh with `npm run catalog:report`; validate with `npm run catalog`.
 | [Site integration](integrations.md) | the real mfardiansyah.id site, both sides (feed, push, visits, offline)              |
 | [Town](web-town.md)                 | `/` (web)                                                                            |
 | [Back-office](web-backoffice.md)    | `/backoffice/` (web)                                                                 |
+| [Served pages](pages.md)            | `/` and `/backoffice/` HTTP headers and meta origins (nginx)                         |
 
 New epic: copy [_template.md](_template.md), add it to this table, run `npm run catalog:report`.
