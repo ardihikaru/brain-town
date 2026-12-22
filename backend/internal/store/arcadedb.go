@@ -243,10 +243,13 @@ func (a *Arcade) Load(ctx context.Context) (Snapshot, error) {
 	return sn, nil
 }
 
+// applyChunk is how many ops one transaction carries.
+const applyChunk = 100
+
 // Apply writes ops in order. Each chunk is one transaction, so a failed chunk leaves nothing partial.
 func (a *Arcade) Apply(ctx context.Context, ops []Op) error {
 	for len(ops) > 0 {
-		n := min(len(ops), 100)
+		n := min(len(ops), applyChunk)
 		sql, params := buildScript(ops[:n])
 		if err := a.script(ctx, sql, params); err != nil {
 			return err
@@ -293,8 +296,12 @@ func buildScript(ops []Op) (string, map[string]any) {
 			}
 		case OpEvent:
 			e := o.Event
+			// A write whose reply was lost may have committed, and Flush sends it again. The insert alone would then
+			// be refused as a duplicate seq on every retry, blocking the whole queue, so replace the row (and,
+			// with the vertex, its edges). The seq index makes this a cheap no-op the first time.
+			fmt.Fprintf(&sb, "DELETE VERTEX FROM Event WHERE seq=%s;\n", set("seq", e.Seq))
 			fmt.Fprintf(&sb, "INSERT INTO Event SET seq=%s, eventId=%s, integration=%s, kind=%s, type=%s, at=%s, received=%s, delivery=%s, status=%s, reason=%s, product=%s, org=%s, raw=%s;\n",
-				set("seq", e.Seq), set("eid", e.ID), set("int", e.Integration), set("kind", e.Kind), set("type", e.Type), set("at", e.At.UTC().Format(TimeFmt)),
+				k("seq"), set("eid", e.ID), set("int", e.Integration), set("kind", e.Kind), set("type", e.Type), set("at", e.At.UTC().Format(TimeFmt)),
 				set("rec", e.Received.UTC().Format(TimeFmt)), set("del", e.Delivery), set("st", e.Status), set("reason", e.Reason), set("prod", e.Product), set("org", e.Org), set("raw", jsonStr(e.Raw)))
 			fmt.Fprintf(&sb, "CREATE EDGE PRODUCED FROM (SELECT FROM Integration WHERE id=%s) TO (SELECT FROM Event WHERE seq=%s);\n", k("int"), k("seq"))
 			if e.Product != "" && e.Delivery == OK { // a rejected event names a repo that may not be a product

@@ -49,7 +49,8 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL in the env file}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in the env file}
     read_only: true
-    mem_limit: 64m
+    # Room for the write queue: it is held in memory while the database cannot be reached (2026-12-22: 4500 changes filled 64m).
+    mem_limit: 256m
     pids_limit: 64
 
   # Local/demo ArcadeDB, only with `--profile db`. Production uses the existing ArcadeDB
