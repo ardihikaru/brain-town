@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"net/http"
 	"os"
@@ -29,7 +30,7 @@ func main() {
 	st := openStore(cfg)
 	h := hub.New()
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /api/healthz", healthz(st))
 	co := github.NewCoalescer(st, h, github.DefaultWindow, github.DefaultMax, time.Now)
 	glco := github.NewKindCoalescer("gitlab", "gl-roll-", st, h, github.DefaultWindow, github.DefaultMax, time.Now)
 	// The more specific pattern wins over /ingest/{kind}/{id}: GitHub is signed, not bearer-authenticated.
@@ -66,6 +67,19 @@ func main() {
 	<-done
 }
 
+// healthz answers 503 once changes have waited too long for the database, so a monitor sees what the pages hide.
+func healthz(st *store.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		h := st.Health(time.Now())
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		if !h.OK {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+		_ = json.NewEncoder(w).Encode(h)
+	}
+}
+
 // openStore connects to ArcadeDB (retrying while it starts) or falls back to memory.
 func openStore(cfg config.Config) *store.Store {
 	if cfg.ArcadeURL == "" {
@@ -76,7 +90,7 @@ func openStore(cfg config.Config) *store.Store {
 	p := store.NewArcade(cfg.ArcadeURL, cfg.ArcadeDB, cfg.ArcadeUser, cfg.ArcadePass)
 	var lastErr error
 	for i := 0; i < 30; i++ {
-		st, err := store.New(p)
+		st, err := store.Open(p, cfg.DataDir)
 		if err == nil {
 			log.Printf("ArcadeDB ready (%s, database %s)", cfg.ArcadeURL, cfg.ArcadeDB)
 			return st

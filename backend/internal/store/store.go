@@ -132,13 +132,26 @@ type Store struct {
 	s   state
 	p   Persister // nil = memory only
 	ops []Op      // changes not yet written
+
+	// The write queue's state (queue.go).
+	inFlight     int       // changes a Flush holds right now
+	failingSince time.Time // the first failure since the last full write
+	backoff      time.Duration
+	nextTry      time.Time
+	rejected     int
+	flushMu      sync.Mutex // one writer; guards spooledAt
+	spooledAt    time.Time  // when the copy on disk was made, zero when there is none
+	dir          string     // where the copy lives, "" = memory only
 }
 
 const maxOps = 50000 // cap on the unwritten queue if the database is down for long
 
 // New builds a store. With a Persister it initialises the schema and loads existing data.
-func New(p Persister) (*Store, error) {
-	st := &Store{p: p, s: state{
+func New(p Persister) (*Store, error) { return Open(p, "") }
+
+// Open is New with a directory that keeps the unwritten queue across a restart.
+func Open(p Persister, dir string) (*Store, error) {
+	st := &Store{p: p, dir: dir, s: state{
 		Integrations: map[string]*Integration{}, Consumers: map[string]*consumer.Consumer{},
 		Orgs: map[string]*Org{}, Products: map[string]*Product{},
 		Seen: map[string]time.Time{}, NextSeq: 1, Settings: Settings{RetentionDays: 30, Animation: true, Timezone: DefaultTimezone},
@@ -146,9 +159,12 @@ func New(p Persister) (*Store, error) {
 	if p == nil {
 		return st, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute) // a long replay comes out of this too
 	defer cancel()
 	if err := p.Init(ctx); err != nil {
+		return nil, err
+	}
+	if err := st.replaySpool(); err != nil {
 		return nil, err
 	}
 	sn, err := p.Load(ctx)
@@ -199,6 +215,7 @@ func (st *Store) q(o Op) {
 		return
 	}
 	if len(st.ops) >= maxOps {
+		log.Printf("store: the queue is full, the oldest %d changes are dropped", len(st.ops)/10)
 		st.ops = st.ops[len(st.ops)/10:] // shed the oldest tenth rather than grow without bound
 	}
 	st.ops = append(st.ops, o)
@@ -211,44 +228,15 @@ func (st *Store) Run(stop <-chan struct{}) {
 	defer prune.Stop()
 	for {
 		select {
-		case <-flush.C:
-			st.Flush()
+		case now := <-flush.C:
+			st.tick(now)
 		case <-prune.C:
 			st.Prune(time.Now())
 		case <-stop:
-			st.Flush()
+			st.close()
 			return
 		}
 	}
-}
-
-// Flush writes the queue to the database, one transaction's worth at a time. On failure the ops not yet confirmed
-// stay queued and are retried; the chunks before them are done and are not sent again.
-func (st *Store) Flush() error {
-	if st.p == nil {
-		return nil
-	}
-	st.mu.Lock()
-	ops := st.ops
-	st.ops = nil
-	st.mu.Unlock()
-	if len(ops) == 0 {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	for len(ops) > 0 {
-		n := min(len(ops), applyChunk)
-		if err := st.p.Apply(ctx, ops[:n]); err != nil {
-			log.Printf("store: write failed, %d changes kept for retry: %v", len(ops), err)
-			st.mu.Lock()
-			st.ops = append(ops, st.ops...)
-			st.mu.Unlock()
-			return err
-		}
-		ops = ops[n:]
-	}
-	return nil
 }
 
 // Prune drops events and dedupe entries older than the retention window.

@@ -30,6 +30,11 @@ Without Docker: `python3 -m http.server -d web 8080`, then open `/town/` and `/b
 - `api`: static Go binary on `scratch`, read-only root, 256 MB cap. Data lives in ArcadeDB
   (`ARCADEDB_*`, see `.env.example`). It refuses to start without `ADMIN_EMAIL` and
   `ADMIN_PASSWORD`, and in `prod` mode without `ARCADEDB_URL`.
+- **When the database cannot be reached** the api keeps accepting events. Unwritten changes are retried in order
+  (1 s, up to 30 s apart) and copied to the `api-data` volume (`DATA_DIR`), so a restart does not lose them. A change
+  ArcadeDB refuses for what it is goes to `rejected.jsonl` on that volume and does not block the rest.
+- `/api/healthz` answers JSON with the queue's state, and `503` once writes have failed for more than two minutes.
+  `/healthz` only says that the pages are served.
 - Locally, `docker compose --profile db up --build` also runs an ArcadeDB container. Production
   uses the existing ArcadeDB and does not run that service.
 - The edge vhost must forward `/ingest/`, `/events`, `/admin/events`, `/consumer/events` and

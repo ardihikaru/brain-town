@@ -40,6 +40,7 @@ services:
     stop_grace_period: 30s
     environment:
       LISTEN_ADDR: ":8081"
+      DATA_DIR: /data
       ARCADEDB_URL: ${ARCADEDB_URL:-}
       ARCADEDB_DATABASE: ${ARCADEDB_DATABASE:-braintown}
       ARCADEDB_USER: ${ARCADEDB_USER:-}
@@ -51,6 +52,9 @@ services:
       BRAIN_TOWN_SECRET_KEY: ${BRAIN_TOWN_SECRET_KEY:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL in the env file}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in the env file}
+    # Changes the database has not taken yet; empty while it can be reached.
+    volumes:
+      - api-data:/data
     read_only: true
     # Room for the write queue: it is held in memory while the database cannot be reached (2026-12-22: 4500 changes filled 64m).
     mem_limit: 256m
@@ -70,4 +74,5 @@ services:
     mem_limit: 1g
 
 volumes:
+  api-data:
   arcadedb-data:

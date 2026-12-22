@@ -19,6 +19,7 @@ type Config struct {
 	ArcadeDB      string  // ARCADEDB_DATABASE, default braintown
 	ArcadeUser    string  // ARCADEDB_USER
 	ArcadePass    string  // ARCADEDB_PASSWORD
+	DataDir       string  // DATA_DIR: keeps unwritten changes across a restart; empty = memory only
 	PublicURL     string  // PUBLIC_URL, https => Secure cookies
 	Mode          string  // BRAIN_TOWN_MODE: demo | prod
 	IngestRate    float64 // INGEST_RATE: events per second per integration (default 50)
@@ -36,6 +37,7 @@ func Load() (Config, error) {
 		ArcadeDB:      get("ARCADEDB_DATABASE", "braintown"),
 		ArcadeUser:    os.Getenv("ARCADEDB_USER"),
 		ArcadePass:    os.Getenv("ARCADEDB_PASSWORD"),
+		DataDir:       os.Getenv("DATA_DIR"),
 		PublicURL:     get("PUBLIC_URL", "http://127.0.0.1:8080"),
 		Mode:          get("BRAIN_TOWN_MODE", "demo"),
 		IngestRate:    getFloat("INGEST_RATE", 50),
