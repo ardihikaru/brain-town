@@ -159,6 +159,8 @@ func (a *API) consumerEvents(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(": heartbeat\n\n"))
 		case <-r.Context().Done():
 			return
+		case <-a.Hub.Done():
+			return
 		}
 		fl.Flush()
 	}
