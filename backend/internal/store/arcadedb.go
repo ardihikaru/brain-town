@@ -28,6 +28,19 @@ func NewArcade(baseURL, db, user, pass string) *Arcade {
 	return &Arcade{base: strings.TrimRight(baseURL, "/"), db: db, user: user, pass: pass, hc: &http.Client{Timeout: 20 * time.Second}}
 }
 
+// arcadeError is an answer from the server that is not a success. Exception is what tells a refused change from a
+// server in trouble (Refused).
+type arcadeError struct {
+	method, path      string
+	status            int
+	Summary           string `json:"error"`
+	Exception, Detail string
+}
+
+func (e *arcadeError) Error() string {
+	return fmt.Sprintf("arcadedb %s %s: %d %s %s", e.method, e.path, e.status, e.Summary, e.Detail)
+}
+
 func (a *Arcade) do(ctx context.Context, method, path string, body, out any) error {
 	var rd io.Reader
 	if body != nil {
@@ -47,9 +60,9 @@ func (a *Arcade) do(ctx context.Context, method, path string, body, out any) err
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode >= 300 {
-		var e struct{ Error, Detail string }
-		_ = json.Unmarshal(b, &e)
-		return fmt.Errorf("arcadedb %s %s: %d %s %s", method, path, resp.StatusCode, e.Error, e.Detail)
+		e := &arcadeError{method: method, path: path, status: resp.StatusCode}
+		_ = json.Unmarshal(b, e)
+		return e
 	}
 	if out != nil {
 		return json.Unmarshal(b, out)
@@ -312,10 +325,10 @@ func buildScript(ops []Op) (string, map[string]any) {
 			}
 		case OpEvent:
 			e := o.Event
-			// A write whose reply was lost may have committed, and Flush sends it again. The insert alone would then
-			// be refused as a duplicate seq on every retry, blocking the whole queue, so replace the row (and,
-			// with the vertex, its edges). The seq index makes this a cheap no-op the first time.
-			fmt.Fprintf(&sb, "DELETE VERTEX FROM Event WHERE seq=%s;\n", set("seq", e.Seq))
+			// A write whose reply was lost may have committed, and Flush sends it again. A chunk is one transaction,
+			// so an event that is there has its edges too: skip it. (Deleting and inserting it again in one
+			// transaction lost edges on 26.7.2; inserting alone is refused as a duplicate on every retry.)
+			fmt.Fprintf(&sb, "LET e%d = SELECT seq FROM Event WHERE seq=%s;\nIF ($e%d.size() = 0) {\n", i, set("seq", e.Seq), i)
 			fmt.Fprintf(&sb, "INSERT INTO Event SET seq=%s, eventId=%s, integration=%s, kind=%s, type=%s, at=%s, received=%s, delivery=%s, status=%s, reason=%s, product=%s, org=%s, raw=%s;\n",
 				k("seq"), set("eid", e.ID), set("int", e.Integration), set("kind", e.Kind), set("type", e.Type), set("at", e.At.UTC().Format(TimeFmt)),
 				set("rec", e.Received.UTC().Format(TimeFmt)), set("del", e.Delivery), set("st", e.Status), set("reason", e.Reason), set("prod", e.Product), set("org", e.Org), set("raw", jsonStr(e.Raw)))
@@ -323,6 +336,7 @@ func buildScript(ops []Op) (string, map[string]any) {
 			if e.Product != "" && e.Delivery == OK { // a rejected event names a repo that may not be a product
 				fmt.Fprintf(&sb, "CREATE EDGE ABOUT FROM (SELECT FROM Event WHERE seq=%s) TO (SELECT FROM Product WHERE key=%s);\n", k("seq"), k("prod"))
 			}
+			sb.WriteString("}\n")
 			fmt.Fprintf(&sb, "UPDATE Meta SET name='seq', n=%s UPSERT WHERE name='seq';\n", k("seq"))
 		case OpEventUpdate:
 			e := o.Event

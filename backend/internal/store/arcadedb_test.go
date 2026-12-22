@@ -410,10 +410,10 @@ func TestFlushKeepsOnlyTheUnconfirmedChunks(t *testing.T) {
 	}
 }
 
-func TestBuildScriptReplacesAnEventSentTwice(t *testing.T) {
+func TestBuildScriptSkipsAnEventAlreadyThere(t *testing.T) {
 	sql, _ := buildScript([]Op{{Kind: OpEvent, Event: &Event{Seq: 7}}})
-	del, ins := strings.Index(sql, "DELETE VERTEX FROM Event WHERE seq=:p0_seq"), strings.Index(sql, "INSERT INTO Event")
-	if del < 0 || ins < del {
+	guard, ins := strings.Index(sql, "IF ($e0.size() = 0) {"), strings.Index(sql, "INSERT INTO Event")
+	if guard < 0 || ins < guard {
 		t.Errorf("the event insert is not safe to retry: %s", sql)
 	}
 }
