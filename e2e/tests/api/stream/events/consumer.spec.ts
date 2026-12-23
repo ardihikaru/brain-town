@@ -3,7 +3,12 @@ import { expectJson, expectStatus } from '@api/core/assertions';
 import { ConsumerEventSchema, PublicEventSchema } from '@api/rest/admin/admin.schemas';
 import { GithubAcceptedSchema } from '@api/rest/github/github.schemas';
 import { setupGithub } from '@api/rest/github/github.setup';
-import { buildGithubScope, buildPullRequest, buildPullRequestEvent } from '@data/factories/github.factory';
+import {
+  buildGithubScope,
+  buildPullRequest,
+  buildPullRequestEvent,
+  buildPullRequestLabelEvent,
+} from '@data/factories/github.factory';
 import { uniqueId } from '@utils/unique';
 import { Tag } from '@utils/tags';
 
@@ -102,6 +107,48 @@ test.describe('stream · consumers', () => {
       expect(JSON.stringify(theirs)).not.toContain(pr.title);
       expect((theirs.payload.product as { key?: string }).key).not.toBe(product);
       expect(alias).toBeTruthy();
+    },
+  );
+
+  test(
+    'a consumer scoped to pr.labeled receives the label of a hidden repository, which /events drops (TC-STR-100)',
+    {
+      tag: [Tag.regression],
+    },
+    async ({ sse, apiContextFor, adminApi, cleanup, consumer }) => {
+      const { github, target } = await setupGithub({ apiContextFor, adminApi, cleanup });
+      const scope = buildGithubScope({ private: true });
+      const pr = buildPullRequest();
+      const reader = await consumer({ scope: { types: ['pr.labeled'] } });
+      const readerStream = await sse.connect('consumer', { headers: { authorization: `Bearer ${reader.token}` } });
+      const publicStream = await sse.connect('public');
+
+      // The pr.opened goes first: the hub delivers in order, so it would be there before the label.
+      await expectJson(
+        await github.send(target.ingestPath, 'pull_request', buildPullRequestEvent(scope, 'opened', pr), {
+          secret: target.secret,
+          delivery: uniqueId('delivery'),
+        }),
+        GithubAcceptedSchema,
+        202,
+      );
+      const delivery = uniqueId('delivery');
+      await expectJson(
+        await github.send(target.ingestPath, 'pull_request', buildPullRequestLabelEvent(scope, '#2-re-review', pr), {
+          secret: target.secret,
+          delivery,
+        }),
+        GithubAcceptedSchema,
+        202,
+      );
+
+      const mine = await readerStream.waitForJson(ConsumerEventSchema, (e) => e.payload.id === `gh-${delivery}`);
+      expect(mine.productKey).toBe(scope.repo);
+      expect(mine.payload.data).toEqual({ pr: pr.number, label: '#2-re-review', draft: false });
+      expect(new Set(readerStream.events.map((e) => e.event))).toEqual(new Set(['pr.labeled']));
+
+      const theirs = await publicStream.waitForJson(PublicEventSchema, (e) => e.payload.id === `gh-${delivery}`);
+      expect(theirs.payload.data).toEqual({ pr: pr.number, draft: false });
     },
   );
 

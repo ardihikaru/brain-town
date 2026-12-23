@@ -183,3 +183,16 @@ export function buildPullRequestEvent(
     ...context(scope, sender),
   };
 }
+
+/** `pull_request` labeled (or unlabeled): the added label comes beside the pull request, as GitHub sends it. */
+export function buildPullRequestLabelEvent(
+  scope: GithubScope,
+  label: string,
+  pr: GithubPullRequest = buildPullRequest(),
+  action: 'labeled' | 'unlabeled' = 'labeled',
+): GithubPayload {
+  return {
+    ...buildPullRequestEvent(scope, action, pr),
+    label: { id: number(), name: label, color: 'd73a4a', default: false },
+  };
+}

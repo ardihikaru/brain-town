@@ -17,6 +17,7 @@ import {
   buildPing,
   buildPullRequest,
   buildPullRequestEvent,
+  buildPullRequestLabelEvent,
   buildSender,
 } from '@data/factories/github.factory';
 import { uniqueId } from '@utils/unique';
@@ -409,6 +410,31 @@ test.describe('ingest · github webhook', () => {
       expect(envelope.type).toBe('pr.opened');
       expect(envelope.task).toMatchObject({ id: String(pr.number), kind: 'pr' });
       expect(envelope.data).toEqual({ pr: pr.number, issue: issue.number, draft: false });
+    },
+  );
+
+  test(
+    'a label added to a pull request is stored as pr.labeled with the pr number, label name and draft (TC-ING-112)',
+    { tag: [Tag.regression] },
+    async ({ apiContextFor, adminApi, cleanup }) => {
+      const { github, target } = await setupGithub({ apiContextFor, adminApi, cleanup });
+      const pr = buildPullRequest({ body: 'Fixes #48', draft: true });
+      const delivery = uniqueId('delivery');
+
+      const response = await github.send(
+        target.ingestPath,
+        'pull_request',
+        buildPullRequestLabelEvent(buildGithubScope(), '#1-re-review', pr),
+        { secret: target.secret, delivery },
+      );
+
+      await expectJson(response, GithubAcceptedSchema, 202);
+      const events = await expectJson(await adminApi.events({ integration: target.id }), AdminEventListSchema);
+      expect(events.map((e) => e.id)).toEqual([`gh-${delivery}`]);
+      const envelope = GithubEnvelopeSchema.parse(events[0]?.raw);
+      expect(envelope.type).toBe('pr.labeled');
+      expect(envelope.task).toEqual({ id: String(pr.number), title: pr.title, kind: 'pr' });
+      expect(envelope.data).toEqual({ pr: pr.number, label: '#1-re-review', draft: true });
     },
   );
 

@@ -57,12 +57,14 @@ fetches it from the source itself.
    channel — never in a ticket, never in a chat, never in a repository.
 3. The platform reads `GET /consumer/events` with `Authorization: Bearer <token>`.
 
-For GAOS, the scope HISv3 needs is:
+For GAOS, the scope HISv3 needs is below; `pr.reviewed` tells GAOS that a review was submitted, and `pr.labeled`
+(`data` `{pr, label, draft}`, GitHub only) lets a developer start a re-review by adding the label `#1-re-review` or
+`#2-re-review`.
 
 ```json
 {"owners": ["developersismedika"],
  "repos": ["his-v3-ai", "his-backend", "his-frontend", "automation-test-hisv3"],
- "types": ["pr.opened", "pr.merged"],
+ "types": ["pr.opened", "pr.merged", "pr.reviewed", "pr.labeled"],
  "kinds": ["github"]}
 ```
 
@@ -130,7 +132,7 @@ data: {"at":"2026-11-24T13:41:31Z","id":"gh-bf746eca-e80c-11f1-8859-ada86aa38a22
 | --- | --- |
 | `seq` | the town's sequence number. The `Last-Event-ID` cursor. |
 | `id` | the town's event id (`gh-<delivery id>`). Use it to de-duplicate. |
-| `type` | the town event type. `pr.opened`, `pr.merged`, … |
+| `type` | the town event type. `pr.opened`, `pr.merged`, `pr.labeled`, … |
 | `source` | the source kind. `github` for a GitHub webhook. |
 | `at` | when the town saw it. UTC. |
 | `productKey` | the repository name, from the store. The **real** one, not the alias. |

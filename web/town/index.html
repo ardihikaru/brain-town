@@ -368,6 +368,8 @@ const CONFIG = {
      pr.opened             {org,repo,number,pr,draft,linked,...}           a scroll (linked: for issue number)
      pr.merged / pr.closed {org,repo,number,pr,...}
      pr.reviewed           {org,repo,number,pr,approved,changes,commented,...}   inspector stamp at the hall door
+     pr.labeled            (envelope data {pr,label?,draft}) draws nothing and makes no feed line: it exists for consumers
+                           (docs/integrations/gaos-consumer.md). Not in LIVE_TYPES, and fromGithub returns nothing for it.
      pr.checks             {org,repo,number,pr,check?,status:"passed"|"failed",...}
      issue.commented       {org,repo,number|null,count,onPr?,pr?,...}      speech bubble
      ci.run                {org,repo,run,status:"queued"|"running"|"passed"|"failed",jobs:{total,done,failed},workflow?,pr?,...}  cart

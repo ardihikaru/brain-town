@@ -143,6 +143,7 @@ messages, review text, user logins, emails and avatars never reach the database 
 | `pull_request` opened, reopened, ready_for_review | `pr.opened` | `pr` (number), `issue` (first `Fixes/Closes/Resolves #n` in the body, else omitted), `draft` | | scroll carried into the hall |
 | `pull_request` closed, merged | `pr.merged` | `pr`, `issue` | | scroll stamped, issue person heads out |
 | `pull_request` closed, not merged | `pr.closed` | `pr`, `issue` | | scroll dropped |
+| `pull_request` labeled (`unlabeled` is ignored) | `pr.labeled` | `pr`, `label` (name; removed when hidden), `draft`; one event per label, never grouped | | none; for consumers such as GAOS |
 | `pull_request_review` submitted | `pr.reviewed` | `pr`, `approved`, `changes`, `commented` (counts in the window) | G | inspector at the hall door stamps ✓ / ✗ |
 | `issue_comment` created, `pull_request_review_comment` created | `issue.commented` | `count`; `task.kind` is `pr` when the comment is on a pull request | G | speech bubble `💬 4`, small kids following the issue person (or over the hall for a PR) |
 | `check_run` completed (only with a pull request) | `pr.checks` | `pr`, `check` (name), `status` (`passed`, `failed`) | | check pad on the PR in the hall |
