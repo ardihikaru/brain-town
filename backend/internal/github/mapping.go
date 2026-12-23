@@ -167,6 +167,14 @@ func translate(event string, p map[string]any, events []string) (contrib, string
 				return contrib{Type: "pr.merged", Task: t, Data: data}, accepted
 			}
 			return contrib{Type: "pr.closed", Task: t, Data: data}, accepted
+		case "labeled":
+			name := str(obj(p, "label"), "name")
+			if name == "" {
+				return none, ignored
+			}
+			// Not grouped: a rollup keeps only the last label, and a consumer acts on each one.
+			return contrib{Type: "pr.labeled", Task: t,
+				Data: map[string]any{"pr": pn, "label": name, "draft": boolean(pr, "draft")}}, accepted
 		}
 	case "pull_request_review":
 		if action != "submitted" || isBot(p) {

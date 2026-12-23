@@ -3,6 +3,7 @@ package github
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +58,8 @@ func TestMappingTable(t *testing.T) {
 			"pr.merged", M{"id": "9", "title": "Fix export", "kind": "pr"}, M{"pr": 9, "issue": 48}},
 		{"pr closed unmerged", "pull_request", M{"action": "closed", "pull_request": pr(M{"body": "no link"}), "repository": r},
 			"pr.closed", M{"id": "9", "title": "Fix export", "kind": "pr"}, M{"pr": 9}},
+		{"pr labeled", "pull_request", M{"action": "labeled", "pull_request": pr(M{"draft": true}), "label": M{"name": "#1-re-review", "color": "d73a4a"}, "sender": user(), "repository": r},
+			"pr.labeled", M{"id": "9", "title": "Fix export", "kind": "pr"}, M{"pr": 9, "label": "#1-re-review", "draft": true}},
 		{"pr review approved", "pull_request_review", M{"action": "submitted", "review": M{"state": "approved"}, "pull_request": pr(nil), "sender": user(), "repository": r},
 			"pr.reviewed", M{"id": "9", "title": "Fix export", "kind": "pr"}, M{"pr": 9, "approved": 1, "changes": 0, "commented": 0}},
 		{"pr review changes", "pull_request_review", M{"action": "submitted", "review": M{"state": "changes_requested"}, "pull_request": pr(nil), "sender": user(), "repository": r},
@@ -164,6 +167,9 @@ func TestIgnoredAndSkipped(t *testing.T) {
 		{"edit without checklist change", "issues", M{"action": "edited", "changes": M{"body": M{"from": "a"}}, "issue": issue(1, "t", M{"body": "b"}), "repository": r}, "ignored"},
 		{"edit title only", "issues", M{"action": "edited", "changes": M{"title": M{"from": "a"}}, "issue": issue(1, "t", nil), "repository": r}, "ignored"},
 		{"push without commits", "push", M{"ref": "refs/heads/x", "commits": []any{}, "deleted": true, "repository": r}, "ignored"},
+		{"pr labeled without label", "pull_request", M{"action": "labeled", "pull_request": M{"number": 1}, "repository": r}, "ignored"},
+		{"pr labeled with empty name", "pull_request", M{"action": "labeled", "pull_request": M{"number": 1}, "label": M{"name": ""}, "repository": r}, "ignored"},
+		{"pr unlabeled", "pull_request", M{"action": "unlabeled", "pull_request": M{"number": 1}, "label": M{"name": "#1-re-review"}, "repository": r}, "ignored"},
 		{"star deleted", "star", M{"action": "deleted", "repository": r}, "ignored"},
 		{"check run without pr", "check_run", M{"action": "completed", "check_run": M{"name": "x", "conclusion": "success", "pull_requests": []any{}}, "repository": r}, "ignored"},
 		{"check run not completed", "check_run", M{"action": "created", "check_run": M{"pull_requests": []any{M{"number": 1}}}, "repository": r}, "ignored"},
@@ -384,6 +390,46 @@ func TestPrivateRepoIsHiddenAndMasked(t *testing.T) {
 	e.ok("issues", M{"action": "opened", "issue": issue(5, "Fine to show", nil), "repository": repo("open-hall", false)})
 	if pub := fmt.Sprint(visibility.View(e.st, e.events("issue.opened")[1])); !strings.Contains(pub, "Fine to show") || !strings.Contains(pub, "open-hall") {
 		t.Errorf("public event masked: %s", pub)
+	}
+}
+
+// A consumer acts on every label, so two labels added at once must not collapse into one rollup.
+func TestPRLabelsAreNotGrouped(t *testing.T) {
+	e := newEnv(t, "")
+	for _, name := range []string{"#1-re-review", "#2-re-review"} {
+		e.ok("pull_request", M{"action": "labeled", "pull_request": M{"number": 9, "title": "t"}, "label": M{"name": name}, "repository": repo("hall", false)})
+	}
+	if e.co.Len() != 0 {
+		t.Fatalf("pr.labeled must not be grouped: %d open rollups", e.co.Len())
+	}
+	var names []string
+	for _, ev := range e.events("pr.labeled") {
+		names = append(names, fmt.Sprint(ev.Raw["data"].(M)["label"]))
+	}
+	slices.Sort(names)
+	if !slices.Equal(names, []string{"#1-re-review", "#2-re-review"}) {
+		t.Errorf("labels = %v", names)
+	}
+}
+
+// The stored envelope, which the consumer stream sends, keeps the label of a private repo; the public view drops it.
+func TestPrivatePRLabelIsMaskedInPublicViewOnly(t *testing.T) {
+	e := newEnv(t, "")
+	e.ok("pull_request", M{"action": "labeled", "pull_request": M{"number": 9, "title": "Customer breach"}, "label": M{"name": "#1-re-review"}, "sender": user(), "repository": repo("secret-hall", true)})
+	ev := e.one("pr.labeled")
+
+	if d := ev.Raw["data"].(M); d["label"] != "#1-re-review" {
+		t.Errorf("stored envelope lost the label: %v", d)
+	}
+	if strings.Contains(fmt.Sprint(ev.Raw), "someone") {
+		t.Errorf("envelope leaks a login: %v", ev.Raw)
+	}
+	d := visibility.View(e.st, ev)["payload"].(map[string]any)["data"].(map[string]any)
+	if _, has := d["label"]; has || d["pr"] == nil {
+		t.Errorf("public data = %v, want pr without label", d)
+	}
+	if ev.Raw["data"].(M)["label"] != "#1-re-review" {
+		t.Error("View changed the stored envelope")
 	}
 }
 
