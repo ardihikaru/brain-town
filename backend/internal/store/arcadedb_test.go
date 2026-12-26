@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -415,5 +416,79 @@ func TestBuildScriptSkipsAnEventAlreadyThere(t *testing.T) {
 	guard, ins := strings.Index(sql, "IF ($e0.size() = 0) {"), strings.Index(sql, "INSERT INTO Event")
 	if guard < 0 || ins < guard {
 		t.Errorf("the event insert is not safe to retry: %s", sql)
+	}
+}
+
+// Seen rows with distinct `at`, one per second from base.
+func fillSeen(t *testing.T, a *Arcade, base time.Time, n int) {
+	for i := 0; i < n; i += applyChunk {
+		var ops []Op
+		for j := i; j < min(i+applyChunk, n); j++ {
+			ops = append(ops, Op{Kind: OpSeen, Key: fmt.Sprintf("k%06d", j), At: base.Add(time.Duration(j) * time.Second)})
+		}
+		if err := a.Apply(context.Background(), ops); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// pruneBy prunes the first n rows in steps of step, as hourly prunes with a moving cut would. It returns how many
+// rows were gone when a prune failed (or n when none did), and that error.
+func pruneBy(a *Arcade, base time.Time, n, step int) (int, error) {
+	for done := step; done <= n; done += step {
+		cut := base.Add(time.Duration(done) * time.Second)
+		if err := a.Apply(context.Background(), []Op{{Kind: OpPrune, Cut: cut}}); err != nil {
+			return done - step, err
+		}
+	}
+	return n, nil
+}
+
+// ArcadeDB 26.7.2 keeps a tombstone for each deleted key of an LSM index and its cursor gives up after about 1024 of
+// them in a row, so repeated prunes over Seen[at] ended in "Detected infinite loop". The schema has no such index now
+// and drops it from older databases; the prune scans the bucket.
+func TestArcadePruneWorksOnceTheTimeIndexesAreDropped(t *testing.T) {
+	a := arcade(t)
+	ctx := context.Background()
+	if err := a.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	const total, step = 12000, 400
+	base := time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Second)
+
+	// A database from before: both indexes exist.
+	if err := a.script(ctx, "CREATE INDEX IF NOT EXISTS ON Seen (at) NOTUNIQUE;\nCREATE INDEX IF NOT EXISTS ON Event (received) NOTUNIQUE;", nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, a, "SELECT count(*) AS c FROM schema:indexes WHERE name IN ['Seen[at]', 'Event[received]']"); n != 2 {
+		t.Fatalf("old indexes found = %d, want 2", n)
+	}
+	fillSeen(t, a, base, total)
+	gone, err := pruneBy(a, base, total, step)
+	if err == nil {
+		t.Logf("pruning with the old indexes did not fail (%d rows): this ArcadeDB has no such limit", gone)
+	} else {
+		t.Logf("with the old indexes the prune failed after %d rows: %v", gone, err)
+		var ae *arcadeError
+		if !errors.As(err, &ae) || Refused(err) {
+			t.Errorf("want an answered, not refused, error; got %T %v", err, err)
+		}
+	}
+
+	// Init drops them, and pruning the rest works.
+	if err := a.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, a, "SELECT count(*) AS c FROM schema:indexes WHERE name IN ['Seen[at]', 'Event[received]']"); n != 0 {
+		t.Fatalf("indexes left after Init = %d", n)
+	}
+	if err := a.Init(ctx); err != nil { // idempotent
+		t.Fatal(err)
+	}
+	if _, err := pruneBy(a, base, total, step); err != nil {
+		t.Fatalf("prune after Init: %v", err)
+	}
+	if n := count(t, a, "SELECT count(*) AS c FROM Seen"); n != 0 {
+		t.Errorf("Seen rows left = %d", n)
 	}
 }

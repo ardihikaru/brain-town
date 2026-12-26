@@ -33,6 +33,8 @@ Without Docker: `python3 -m http.server -d web 8080`, then open `/town/` and `/b
 - **When the database cannot be reached** the api keeps accepting events. Unwritten changes are retried in order
   (1 s, up to 30 s apart) and copied to the `api-data` volume (`DATA_DIR`), so a restart does not lose them. A change
   ArcadeDB refuses for what it is goes to `rejected.jsonl` on that volume and does not block the rest.
+  A prune (the hourly delete of old events) that ArcadeDB answers with an error is logged and skipped, since the next
+  one covers a later cut; one that gets no answer stays queued.
 - `/api/healthz` answers JSON with the queue's state, and `503` once writes have failed for more than two minutes.
   `/healthz` only says that the pages are served.
 - Locally, `docker compose --profile db up --build` also runs an ArcadeDB container. Production

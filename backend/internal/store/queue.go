@@ -106,7 +106,8 @@ func (st *Store) tick(now time.Time) {
 }
 
 // write applies ops in order and returns those not confirmed. A chunk the database refuses is sent again one change
-// at a time, and only the refused changes are set aside.
+// at a time, and only the refused changes are set aside. The same goes for a chunk with a prune that the database
+// answered with an error: a prune that fails is skipped, never retried at the head of the queue.
 func (st *Store) write(ops []Op) ([]Op, error) {
 	for len(ops) > 0 {
 		n := min(len(ops), applyChunk)
@@ -115,20 +116,40 @@ func (st *Store) write(ops []Op) ([]Op, error) {
 			ops = ops[n:]
 			continue
 		}
-		if !Refused(err) {
+		if !Refused(err) && !(answered(err) && hasPrune(ops[:n])) {
 			return ops, err
 		}
 		for ; n > 0; n-- {
 			if err := st.p.Apply(context.Background(), ops[:1]); err != nil {
-				if !Refused(err) {
+				switch {
+				case Refused(err):
+					st.reject(ops[0], err)
+				case ops[0].Kind == OpPrune && answered(err):
+					// The next hourly prune covers a later cut, so skipping loses nothing; retrying would block the queue.
+					log.Printf("store: the database failed a prune, skipped: %v", err)
+				default:
 					return ops, err
 				}
-				st.reject(ops[0], err)
 			}
 			ops = ops[1:]
 		}
 	}
 	return nil, nil
+}
+
+// answered says the database replied with an error, as opposed to not being reached.
+func answered(err error) bool {
+	var e *arcadeError
+	return errors.As(err, &e)
+}
+
+func hasPrune(ops []Op) bool {
+	for _, o := range ops {
+		if o.Kind == OpPrune {
+			return true
+		}
+	}
+	return false
 }
 
 // refusals are the ArcadeDB exceptions that answer the statement itself: sending it again changes nothing. The status

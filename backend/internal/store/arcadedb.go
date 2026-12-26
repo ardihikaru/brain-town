@@ -132,6 +132,10 @@ func (a *Arcade) queryScan(ctx context.Context, proj, typ string) ([]map[string]
 	return nil, fmt.Errorf("arcadedb: %s has more than %d pages", typ, maxLoadPages)
 }
 
+// There is no index on Event.received or Seen.at, on purpose: the hourly prune ranges over them, and an LSM index
+// keeps a tombstone for every deleted key, so each prune walked all the earlier ones until ArcadeDB 26.7.2 gave up
+// ("Detected infinite loop while iterating index"). The prune scans the bucket instead. dropTimeIndexes removes the
+// two indexes from databases made before.
 const schema = `
 CREATE VERTEX TYPE Integration IF NOT EXISTS;
 CREATE PROPERTY Integration.id IF NOT EXISTS STRING;
@@ -151,12 +155,10 @@ CREATE VERTEX TYPE Event IF NOT EXISTS;
 CREATE PROPERTY Event.seq IF NOT EXISTS LONG;
 CREATE INDEX IF NOT EXISTS ON Event (seq) UNIQUE;
 CREATE PROPERTY Event.received IF NOT EXISTS STRING;
-CREATE INDEX IF NOT EXISTS ON Event (received) NOTUNIQUE;
 CREATE VERTEX TYPE Seen IF NOT EXISTS;
 CREATE PROPERTY Seen.k IF NOT EXISTS STRING;
 CREATE INDEX IF NOT EXISTS ON Seen (k) UNIQUE;
 CREATE PROPERTY Seen.at IF NOT EXISTS STRING;
-CREATE INDEX IF NOT EXISTS ON Seen (at) NOTUNIQUE;
 CREATE VERTEX TYPE Meta IF NOT EXISTS;
 CREATE PROPERTY Meta.name IF NOT EXISTS STRING;
 CREATE INDEX IF NOT EXISTS ON Meta (name) UNIQUE;
@@ -164,6 +166,9 @@ CREATE EDGE TYPE BELONGS_TO IF NOT EXISTS;
 CREATE EDGE TYPE PRODUCED IF NOT EXISTS;
 CREATE EDGE TYPE ABOUT IF NOT EXISTS;
 `
+
+// dropTimeIndexes is the only place the two names appear; DROP INDEX needs them backtick-quoted.
+const dropTimeIndexes = "DROP INDEX `Event[received]` IF EXISTS;\nDROP INDEX `Seen[at]` IF EXISTS;\n"
 
 // Init creates the database when missing (needs a user allowed to) and the schema.
 func (a *Arcade) Init(ctx context.Context) error {
@@ -176,7 +181,7 @@ func (a *Arcade) Init(ctx context.Context) error {
 			return fmt.Errorf("database %q does not exist and could not be created: %w", a.db, err)
 		}
 	}
-	return a.script(ctx, schema, nil)
+	return a.script(ctx, schema+dropTimeIndexes, nil)
 }
 
 func str(m map[string]any, k string) string { s, _ := m[k].(string); return s }
