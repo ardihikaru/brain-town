@@ -42,7 +42,7 @@ docker ps -a --filter label=com.docker.compose.project=brain-town-e2e   # must b
 # Throwaway site database
 openssl rand -hex 16 > $S/arcade.pw; openssl rand -hex 12 > $S/admin.pw
 docker run -d --name bt-intg-site-arcadedb -p 127.0.0.1:12480:2480 \
-  -e JAVA_OPTS="-Darcadedb.server.rootPassword=$(cat $S/arcade.pw)" arcadedata/arcadedb:26.7.2
+  -e JAVA_OPTS="-Darcadedb.server.rootPassword=$(cat $S/arcade.pw)" arcadedata/arcadedb:26.12.1
 curl -s -u "root:$(cat $S/arcade.pw)" -d '{"command":"create database mfardiansyah"}' http://127.0.0.1:12480/api/v1/server
 # then send each line of backend/db/schema.sql, migrations/*.sql and the seed.json UPSERTs (the same
 # statements apply.sh builds) to http://127.0.0.1:12480/api/v1/command/mfardiansyah as {"language":"sql","command":…}.

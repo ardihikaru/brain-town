@@ -35,7 +35,7 @@ Coverage per epic is in [docs/test-catalog/README.md](docs/test-catalog/README.m
 ## The local stack
 
 `scripts/stack.sh up` starts compose project **`brain-town-e2e`** from `../compose.yml` plus
-[`compose.e2e.yml`](compose.e2e.yml), with `--profile db` (ArcadeDB 26.7.2), bound to `127.0.0.1:18280`:
+[`compose.e2e.yml`](compose.e2e.yml), with `--profile db` (ArcadeDB 26.12.1), bound to `127.0.0.1:18280`:
 
 - `web` (nginx) and `api` (Go) as in production; images are tagged `:e2e` so local/demo images are not overwritten.
 - `api` gets `FEED_PULL_INTERVAL_SECONDS=2` and `SSL_CERT_FILE` pointing at a throwaway test CA, so the feed puller can
