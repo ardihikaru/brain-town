@@ -326,3 +326,69 @@ func TestArcadeOutagesLoseAndDuplicateNothing(t *testing.T) {
 		t.Errorf("a duplicate was not a refusal: %v", err)
 	}
 }
+
+// prunePersister fails any chunk that holds a prune, with err, and records what else lands.
+type prunePersister struct {
+	memP
+	err   error
+	tries int // times a prune was sent
+}
+
+func (p *prunePersister) Apply(ctx context.Context, ops []Op) error {
+	for _, o := range ops {
+		if o.Kind == OpPrune {
+			p.tries++
+			return p.err
+		}
+	}
+	return p.memP.Apply(ctx, ops)
+}
+
+func TestAPruneTheDatabaseAnswersWithAnErrorIsSkipped(t *testing.T) {
+	loop := &arcadeError{status: 500, Exception: "java.lang.IllegalStateException", Detail: "Detected infinite loop while iterating index"}
+	ops := append(append(seen(150), Op{Kind: OpPrune, Key: "prune"}), seen(60)...) // the prune sits inside the second chunk
+	p := &prunePersister{err: loop}
+	st := &Store{p: p, dir: t.TempDir(), ops: ops}
+	if err := st.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if h := st.Health(time.Now()); h.Pending != 0 || h.Rejected != 0 || !h.OK {
+		t.Fatalf("health %+v; a skipped prune is not a rejected change", h)
+	}
+	if len(p.applied) != 210 || p.applied[149] != "149" || p.applied[150] != "0" {
+		t.Errorf("applied %d changes, order kept: %v", len(p.applied), len(p.applied) == 210)
+	}
+	if err := st.Flush(); err != nil || p.tries != 2 { // one in the chunk, one alone; nothing is retried
+		t.Errorf("err %v, prune sent %d times", err, p.tries)
+	}
+}
+
+func TestAPruneThatCannotBeSentStaysQueued(t *testing.T) {
+	ops := append(append(seen(3), Op{Kind: OpPrune, Key: "prune"}), seen(2)...)
+	p := &prunePersister{err: context.DeadlineExceeded}
+	st := &Store{p: p, ops: ops}
+	if err := st.Flush(); err == nil {
+		t.Fatal("a network failure must be reported")
+	}
+	if h := st.Health(time.Now()); h.Pending != 6 || h.Rejected != 0 {
+		t.Fatalf("health %+v; want the whole chunk kept", h)
+	}
+	if len(st.ops) != 6 || st.ops[3].Kind != OpPrune {
+		t.Errorf("queue %v", st.ops)
+	}
+}
+
+func TestAnErrorOnAnotherChangeStillBlocksTheQueue(t *testing.T) {
+	// Not a prune and not a refusal: kept, as before.
+	st := &Store{p: &failAll{err: &arcadeError{status: 500, Exception: "com.arcadedb.exception.TransactionException"}}, ops: seen(3)}
+	if err := st.Flush(); err == nil || len(st.ops) != 3 {
+		t.Fatalf("err %v, queue %d", err, len(st.ops))
+	}
+}
+
+type failAll struct {
+	memP
+	err error
+}
+
+func (f *failAll) Apply(context.Context, []Op) error { return f.err }
