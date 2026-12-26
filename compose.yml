@@ -64,7 +64,7 @@ services:
   # (set ARCADEDB_URL to it) and does not run this service.
   arcadedb:
     profiles: ["db"]
-    image: arcadedata/arcadedb:26.7.2
+    image: arcadedata/arcadedb:26.12.1
     restart: unless-stopped
     environment:
       # Only used with --profile db: set ARCADEDB_PASSWORD (the root password), or the server will not start.
