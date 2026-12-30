@@ -94,6 +94,10 @@ func (a *API) deleteConsumer(w http.ResponseWriter, r *http.Request) {
 //     hidden products for the public; a named machine holder that asked for a
 //     repo gets the repo's real name, because the envelope was already reduced
 //     at the source and the GitHub payload itself is never stored.
+//
+// The scope is read from the store for every event, so a PATCH applies to open
+// streams. What the old scope filtered out is not resent on the same stream.
+// Deleting the consumer ends the stream at its next event or heartbeat.
 func (a *API) consumerEvents(w http.ResponseWriter, r *http.Request) {
 	tok := bearerToken(r)
 	if tok == "" {
@@ -121,28 +125,38 @@ func (a *API) consumerEvents(w http.ResponseWriter, r *http.Request) {
 	last, _ := strconv.ParseInt(r.Header.Get("Last-Event-ID"), 10, 64)
 	replay, _ := strconv.Atoi(r.URL.Query().Get("replay"))
 
-	send := func(e store.Event) {
+	// send reports false once the consumer is deleted: the stream must end.
+	send := func(e store.Event) bool {
 		if e.Delivery != store.OK {
-			return
+			return true
 		}
-		if !c.Scope.Allows(e.Kind, e.Type, e.Org, e.Product) {
+		cur, ok := a.St.GetConsumer(c.ID)
+		if !ok {
+			return false
+		}
+		if !cur.Scope.Allows(e.Kind, e.Type, e.Org, e.Product) {
 			last = e.Seq
-			return
+			return true
 		}
 		b, _ := json.Marshal(consumerFrame(e))
 		_, _ = w.Write([]byte("id: " + strconv.FormatInt(e.Seq, 10) + "\nevent: " + e.Type + "\ndata: " + string(b) + "\n\n"))
 		last = e.Seq
+		return true
 	}
 	_, _ = w.Write([]byte("retry: 3000\n\n"))
 	if last > 0 {
 		for _, e := range a.St.Events(store.Query{AfterSeq: last, Limit: 500}) {
-			send(e)
+			if !send(e) {
+				return
+			}
 		}
 	} else if replay > 0 {
 		q := store.Query{Newest: true, Limit: min(replay, 500), Delivery: store.OK}
 		evs := a.St.Events(q)
 		for i := len(evs) - 1; i >= 0; i-- {
-			send(evs[i])
+			if !send(evs[i]) {
+				return
+			}
 		}
 	}
 	fl.Flush()
@@ -152,10 +166,13 @@ func (a *API) consumerEvents(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case e := <-ch:
-			if e.Seq > last {
-				send(e)
+			if e.Seq > last && !send(e) {
+				return
 			}
 		case <-tick.C:
+			if _, ok := a.St.GetConsumer(c.ID); !ok {
+				return
+			}
 			_, _ = w.Write([]byte(": heartbeat\n\n"))
 		case <-r.Context().Done():
 			return

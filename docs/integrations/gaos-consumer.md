@@ -57,6 +57,8 @@ fetches it from the source itself.
    channel — never in a ticket, never in a chat, never in a repository.
 3. The platform reads `GET /consumer/events` with `Authorization: Bearer <token>`.
 
+The name and scope of an existing consumer can be edited on the **Consumers** page; the token stays the same.
+
 For GAOS, the scope HISv3 needs is below; `pr.reviewed` tells GAOS that a review was submitted, and `pr.labeled`
 (`data` `{pr, label, draft}`, GitHub only) lets a developer start a re-review by adding the label `#1-re-review` or
 `#2-re-review`.
@@ -87,6 +89,9 @@ something never matches "nothing".
 
 **A scope narrows; it never widens.** A consumer whose scope names a repository that
 the town has never seen simply receives nothing for it.
+
+A saved scope also applies to events that arrive afterwards on streams that are already open; no reconnect is needed.
+Events that the old scope filtered out are not resent on the open stream.
 
 ## Request (from the consumer)
 
@@ -167,7 +172,7 @@ that mint one, and those return it once.
 | `POST /api/admin/consumers` | POST | create. Answers `201 {"consumer":{…},"token":"bt_c_…"}` — the token is in this answer and nowhere else. `409` when the name is taken, `422` for a bad name. |
 | `PATCH /api/admin/consumers/{id}` | PATCH | rename and replace the scope. `404` unknown, `409` name taken, `422` bad name. |
 | `POST /api/admin/consumers/{id}/token` | POST | rotate. Answers `{"token":"bt_c_…"}` once; the old token stops working at once. |
-| `DELETE /api/admin/consumers/{id}` | DELETE | remove it. Its token stops working at once. |
+| `DELETE /api/admin/consumers/{id}` | DELETE | remove it. Its token stops working at once; an open stream ends at its next event or heartbeat (at most 15 s). |
 
 ## Privacy
 
