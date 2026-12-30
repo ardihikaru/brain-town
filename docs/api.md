@@ -166,9 +166,9 @@ Cookie session (`bt_session`, HttpOnly, SameSite=Strict). Bodies are JSON.
 | `GET /api/admin/stats` | Counts. |
 | `GET /api/admin/consumers` | The downstream readers: id, name, scope, token hint, created, last seen. Never a token, never a hash. |
 | `POST /api/admin/consumers` | Create a reader. Body `{"name": string, "scope": {"owners"?: [], "repos"?: [], "types"?: [], "kinds"?: []}}`. Answers `201 {"consumer": {…}, "token": "bt_c_…"}` — the token is in this answer and nowhere else. `409` when the name is taken (case-insensitive), `422` for a name shorter than 2 or longer than 64 characters. Each scope dimension holds at most 64 entries; an empty dimension matches everything within it. |
-| `PATCH /api/admin/consumers/{id}` | Rename and replace the scope. `404` for an unknown id, `409` when the name is taken, `422` for a bad name. |
+| `PATCH /api/admin/consumers/{id}` | Rename and replace the scope. The new scope also applies to events that arrive afterwards on open streams. `404` for an unknown id, `409` when the name is taken, `422` for a bad name. |
 | `POST /api/admin/consumers/{id}/token` | Rotate the token; the old one stops working at once. Answers `{"token":"bt_c_…"}` once. `404` for an unknown id. |
-| `DELETE /api/admin/consumers/{id}` | Remove a reader; its token stops working at once. `404` for an unknown id. |
+| `DELETE /api/admin/consumers/{id}` | Remove a reader; its token stops working at once and an open stream ends at its next event or heartbeat (at most 15 s). `404` for an unknown id. |
 
 ### `GET /consumer/events` (a consumer's stream)
 

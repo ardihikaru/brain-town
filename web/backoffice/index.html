@@ -151,6 +151,17 @@ tr.empty td span{font-size:12px}
 .prefs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
 .col{display:flex;flex-direction:column;gap:16px;min-width:0}
 .stackf{display:flex;flex-direction:column;gap:12px}
+/* consumers: the edit panel. .stackf would override [hidden], hence the first rule. */
+#cs-edit[hidden],#cs-token-box[hidden]{display:none}
+#cs-edit{scroll-margin-top:12px}
+#cs-edit textarea{font:12px/1.5 var(--font-mono);color:inherit;background:var(--ground);border:1px solid var(--ink);border-radius:3px;padding:6px 9px;width:100%;resize:vertical}
+#cs-edit [aria-invalid=true]{border-color:var(--bad)}
+.cs-ed-f{display:flex;flex-direction:column;gap:4px;min-width:0}
+.cs-ed-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+#cs-ed-err,.cs-ed-bad{color:var(--bad)}
+#cs-edit h2,#cs-body td{overflow-wrap:anywhere}
+@media (pointer:coarse){#cs-edit textarea{font-size:16px}}
+@media (max-width:760px){#cs-body td.lead,#cs-body td[data-l=Scope],#cs-body td[data-l=Actions]{grid-column:1/-1} #cs-edit{scroll-margin-top:72px}}
 
 /* ---------- drawer + toast ---------- */
 #drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--panel);border-left:1px solid var(--ink);box-shadow:-6px 0 0 rgba(31,43,58,.08);padding:18px;display:flex;flex-direction:column;gap:12px;transform:translateX(105%);transition:transform .28s ease;z-index:10;overflow:auto}
@@ -537,6 +548,20 @@ body.still #gl-guide-scrim,body.still #gl-guide-scrim.on{transition:opacity 150m
         <p class="small muted" style="margin:0">It is not shown again. A rotation replaces it and the old one stops working at once.</p>
         <div class="copy"><input type="text" id="cs-token" readonly aria-label="The new consumer token"><button type="button" id="cs-copy">Copy</button></div>
       </div>
+      <form class="panel pad stackf" id="cs-edit" data-testid="cs-edit" aria-labelledby="cs-ed-title" novalidate hidden>
+        <h2 id="cs-ed-title" data-testid="cs-ed-title" dir="auto"></h2>
+        <p class="small muted">Saving replaces the whole scope. It applies at once, also to a reader that is already connected. Earlier events are not sent again. The token stays the same.</p>
+        <div class="cs-ed-f"><label for="cs-ed-name">Name</label><input type="text" id="cs-ed-name" data-testid="cs-ed-name" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="cs-ed-name-err"><p class="small cs-ed-bad" id="cs-ed-name-err" data-testid="cs-ed-name-err" hidden></p></div>
+        <div class="cs-ed-f"><label for="cs-ed-repos">Repositories</label><textarea id="cs-ed-repos" data-testid="cs-ed-repos" autocomplete="off" spellcheck="false" autocapitalize="none" rows="10" aria-describedby="cs-ed-repos-hint cs-ed-repos-err"></textarea><p class="small muted" id="cs-ed-repos-hint" data-testid="cs-ed-repos-hint"></p><p class="small cs-ed-bad" id="cs-ed-repos-err" data-testid="cs-ed-repos-err" hidden></p></div>
+        <div class="cs-ed-grid">
+          <div class="cs-ed-f"><label for="cs-ed-owners">Owners</label><textarea id="cs-ed-owners" data-testid="cs-ed-owners" autocomplete="off" spellcheck="false" autocapitalize="none" rows="3" aria-describedby="cs-ed-owners-hint cs-ed-owners-err"></textarea><p class="small muted" id="cs-ed-owners-hint" data-testid="cs-ed-owners-hint"></p><p class="small cs-ed-bad" id="cs-ed-owners-err" data-testid="cs-ed-owners-err" hidden></p></div>
+          <div class="cs-ed-f"><label for="cs-ed-types">Event types</label><textarea id="cs-ed-types" data-testid="cs-ed-types" autocomplete="off" spellcheck="false" autocapitalize="none" rows="3" aria-describedby="cs-ed-types-hint cs-ed-types-err"></textarea><p class="small muted" id="cs-ed-types-hint" data-testid="cs-ed-types-hint"></p><p class="small cs-ed-bad" id="cs-ed-types-err" data-testid="cs-ed-types-err" hidden></p></div>
+          <div class="cs-ed-f"><label for="cs-ed-kinds">Kinds</label><textarea id="cs-ed-kinds" data-testid="cs-ed-kinds" autocomplete="off" spellcheck="false" autocapitalize="none" rows="3" aria-describedby="cs-ed-kinds-hint cs-ed-kinds-err"></textarea><p class="small muted" id="cs-ed-kinds-hint" data-testid="cs-ed-kinds-hint"></p><p class="small cs-ed-bad" id="cs-ed-kinds-err" data-testid="cs-ed-kinds-err" hidden></p></div>
+        </div>
+        <p class="small ev-miss" id="cs-ed-warn" data-testid="cs-ed-warn" role="status"></p>
+        <p class="small" id="cs-ed-err" data-testid="cs-ed-err" role="alert" hidden></p>
+        <div class="row"><button type="submit" class="primary" id="cs-ed-save" data-testid="cs-ed-save">Save changes</button><button type="button" class="quiet" id="cs-ed-cancel" data-testid="cs-ed-cancel">Cancel</button></div>
+      </form>
       <div class="panel scroll"><table class="stack"><thead><tr><th>Consumer</th><th>Scope</th><th>Token</th><th>Last seen</th><th>Actions</th></tr></thead><tbody id="cs-body" data-empty="No consumer yet. A platform that reads the town's events registers one here."></tbody></table></div>
       <div class="panel pad"><h3>What a consumer sees</h3><p class="small muted" style="margin:4px 0 10px">The public stream hides a hidden product's real name and every title. A consumer that asked for that repository by name gets the real name — the event was already reduced when it was stored, and the source payload itself is never kept.</p><div class="two"><pre id="cs-raw"></pre><pre id="cs-pub"></pre></div></div>
     </section>
@@ -1614,23 +1639,24 @@ document.querySelector('[data-page=products]').addEventListener('change',e=>{ co
 /* ============================ consumers ============================ */
 const CONSUMERS=[];
 function mapConsumer(c){ return {id:c.id,name:c.name,scope:c.scope||{},hint:c.tokenHint||'',created:ms(c.createdAt),last:ms(c.lastSeenAt)}; }
-function scopeText(s){ const p=[],add=(k,v)=>{ if(v&&v.length) p.push(k+': '+v.join(', ')); };
-  add('kinds',s.kinds); add('types',s.types); add('owners',s.owners); add('repos',s.repos); return p.length?p.join(' · '):'everything'; }
+function scopeText(s){ return [['Owners',s.owners],['Repositories',s.repos],['Types',s.types],['Kinds',s.kinds]].map(([k,v])=>{ v=v||[];
+  return v.length>3?`<details><summary>${k}: ${v.length}</summary>${v.map(x=>`<div class="mono">${esc(x)}</div>`).join('')}</details>`:`<div>${k}: ${v.length?esc(v.join(', ')):'any'}</div>`; }).join(''); }
 function paintConsumers(){ $('n-cons').textContent=CONSUMERS.length;
-  $('cs-body').innerHTML=CONSUMERS.map(c=>`<tr><td class="lead"><b style="font-weight:600">${esc(c.name)}</b><div class="small muted mono">${esc(c.id)}</div></td><td class="small" data-l="Scope">${esc(scopeText(c.scope))}</td><td class="t" data-l="Token">····${esc(c.hint)}</td><td class="t" data-l="Last seen">${c.last?ago(c.last):'never'}</td><td data-l="Actions"><div class="row" style="gap:6px"><button type="button" class="quiet" data-cs-rotate="${esc(c.id)}">Rotate token</button><button type="button" class="quiet" data-cs-del="${esc(c.id)}">Delete</button></div></td></tr>`).join('');
+  $('cs-body').innerHTML=CONSUMERS.map(c=>`<tr><td class="lead"><b style="font-weight:600">${esc(c.name)}</b><div class="small muted mono">${esc(c.id)}</div></td><td class="small" data-l="Scope">${scopeText(c.scope)}</td><td class="t" data-l="Token">····${esc(c.hint)}</td><td class="t" data-l="Last seen">${c.last?ago(c.last):'never'}</td><td data-l="Actions"><div class="row" style="gap:6px"><button type="button" class="quiet" data-cs-edit="${esc(c.id)}" data-testid="cs-edit-${esc(c.id)}" aria-label="Edit ${esc(c.name)}">Edit</button><button type="button" class="quiet" data-cs-rotate="${esc(c.id)}">Rotate token</button><button type="button" class="quiet" data-cs-del="${esc(c.id)}">Delete</button></div></td></tr>`).join('');
   const sample={id:'gh-1',type:'pr.opened',int:'gh',kind:'github',at:Date.now(),st:'ok',data:{at:'2026-11-24T13:41:31Z',id:'gh-1',org:'developersismedika',product:{key:'his-v3-ai',name:'his-v3-ai',visibility:'hidden'},task:{id:'4931',kind:'pr',title:'Fix export'},type:'pr.opened',data:{pr:4931,draft:false}}};
   $('cs-raw').textContent='consumer stream\n'+JSON.stringify(sample.data,null,2);
   $('cs-pub').textContent='public stream\n'+JSON.stringify({at:sample.data.at,id:sample.data.id,org:'Org A',product:{key:'Product B',name:'Product B',visibility:'hidden'},task:{id:'4931',kind:'pr'},type:sample.data.type,data:sample.data.data},null,2); }
 const csList=()=>document.querySelector('[data-page=consumers]');
 function csScope(){ const pick=id=>$(id).value.split(',').map(s=>s.trim()).filter(Boolean);
   return {kinds:pick('cs-kinds'),types:pick('cs-types'),owners:pick('cs-owners'),repos:pick('cs-repos')}; }
+let csDemoN=0;
 async function csCreate(){ const name=$('cs-name').value.trim(); if(!name){ toast('Give the consumer a name.'); return; }
   const body={name,scope:csScope()};
   if(LIVE){ const r=await apiCall('POST','/api/admin/consumers',body);
     if(!r.ok){ toast(r.data&&r.data.error||'Could not create the consumer'); return; }
     CONSUMERS.push(mapConsumer(r.data.consumer)); paintConsumers();
     $('cs-token').value=r.data.token||''; $('cs-token-box').hidden=false; toast('Consumer created. Copy the token now.'); return; }
-  CONSUMERS.push({id:'btc-demo',name,scope:body.scope,hint:'demo',created:Date.now(),last:0}); paintConsumers(); toast('Consumer created (demo)'); }
+  CONSUMERS.push({id:'btc-demo-'+(++csDemoN),name,scope:body.scope,hint:'demo',created:Date.now(),last:0}); paintConsumers(); toast('Consumer created (demo)'); }
 async function csRotate(id){ if(!LIVE){ toast('Token rotation needs the back-office service.'); return; }
   const r=await apiCall('POST','/api/admin/consumers/'+encodeURIComponent(id)+'/token',{});
   if(!r.ok){ toast(r.data&&r.data.error||'Could not rotate the token'); return; }
@@ -1638,7 +1664,55 @@ async function csRotate(id){ if(!LIVE){ toast('Token rotation needs the back-off
 async function csDelete(id){ const c=CONSUMERS.find(x=>x.id===id); if(!c) return;
   if(!confirm('Delete “'+c.name+'”? Its token stops working at once.')) return;
   if(LIVE){ const r=await apiCall('DELETE','/api/admin/consumers/'+encodeURIComponent(id)); if(!r.ok){ toast(r.data&&r.data.error||'Could not delete the consumer'); return; } }
-  CONSUMERS.splice(CONSUMERS.indexOf(c),1); paintConsumers(); toast('Consumer deleted'); }
+  const at=CONSUMERS.findIndex(x=>x.id===id); if(at>=0) CONSUMERS.splice(at,1); paintConsumers(); if(csEd&&csEd.id===id) csClose(false); toast('Consumer deleted'); }
+/* Edit a consumer. The form sits outside the table, so a repaint of the list never touches the draft. */
+let csEd=null; // {id, base:{name,scope}, busy, gone}
+const CS_DIMS=[['repos','repository'],['owners','owner'],['types','event type'],['kinds','kind']], CS_FIELDS=['name',...CS_DIMS.map(d=>d[0])];
+const csParse=(v,key)=>[...new Set(v.split(/[\n,]/).map(x=>key==='owners'||key==='repos'?x.trim().toLowerCase():x.trim()).filter(Boolean))].sort();
+const csRead=()=>({name:$('cs-ed-name').value.trim(),scope:Object.fromEntries(CS_DIMS.map(([k])=>[k,csParse($('cs-ed-'+k).value,k)]))});
+const csDiscard=()=>JSON.stringify(csRead())===JSON.stringify(csEd.base)||confirm('Discard your changes to “'+csEd.base.name+'”?');
+function csErr(key,msg){ const p=$('cs-ed-'+key+'-err'); p.textContent=msg; p.hidden=!msg; const f=$('cs-ed-'+key); msg?f.setAttribute('aria-invalid','true'):f.removeAttribute('aria-invalid'); }
+function csFormErr(msg){ $('cs-ed-err').textContent=msg; $('cs-ed-err').hidden=!msg; }
+function csWidened(){ const now=csRead().scope, w=CS_DIMS.filter(([k])=>csEd.base.scope[k].length&&!now[k].length);
+  if(!w.length) return ''; if(CS_DIMS.every(([k])=>!now[k].length)) return 'This consumer will read everything.';
+  return 'This widens access: '+csEd.base.name+' will read '+w.map(d=>'every '+d[1]).join(' and ')+'.'; }
+function csHints(){ const now=csRead().scope;
+  for(const [k,noun] of CS_DIMS){ const p=$('cs-ed-'+k+'-hint'), n=now[k].length; p.textContent=n?n+' of 64 · one per line'+(k==='repos'?', without the owner':''):'Empty: matches every '+noun; p.className='small '+(n?'muted':'ev-miss'); }
+  const w=csWidened(); if($('cs-ed-warn').textContent!==w) $('cs-ed-warn').textContent=w; }
+function csBusy(on){ csEd.busy=on; const s=$('cs-ed-save'); s.disabled=on||csEd.gone; on?s.setAttribute('aria-busy','true'):s.removeAttribute('aria-busy'); s.textContent=on?'Saving…':'Save changes';
+  $('cs-ed-cancel').disabled=on; CS_FIELDS.forEach(k=>$('cs-ed-'+k).readOnly=on); }
+function csShow(){ $('cs-edit').scrollIntoView({block:'start',behavior:'instant'}); $('cs-ed-name').focus({preventScroll:true}); }
+function csEdit(id){ if(csEd){ if(csEd.id===id) return csShow(); if(csEd.busy||!csDiscard()) return; }
+  const c=CONSUMERS.find(x=>x.id===id); if(!c) return;
+  const scope=Object.fromEntries(CS_DIMS.map(([k])=>[k,csParse((c.scope[k]||[]).join('\n'),k)]));
+  csEd={id,base:{name:c.name.trim(),scope},busy:false,gone:false};
+  $('cs-ed-title').textContent='Edit “'+c.name+'”'; $('cs-ed-name').value=c.name; CS_DIMS.forEach(([k])=>$('cs-ed-'+k).value=scope[k].join('\n'));
+  CS_FIELDS.forEach(k=>csErr(k,'')); csFormErr(''); csBusy(false); csHints(); $('cs-edit').hidden=false; csShow(); }
+function csClose(focus=true){ const id=csEd.id; csEd=null; $('cs-edit').hidden=true;
+  if(focus) [...$('cs-body').querySelectorAll('[data-cs-edit]')].find(b=>b.dataset.csEdit===id)?.focus(); }
+function csCancel(){ if(csEd&&!csEd.busy&&csDiscard()) csClose(); }
+async function csSave(e){ e.preventDefault(); const ed=csEd; if(!ed||ed.busy||ed.gone) return;
+  const d=csRead(); if(JSON.stringify(d)===JSON.stringify(ed.base)) return csClose();
+  const len=[...d.name].length;
+  csErr('name',len<2?'Use at least 2 characters.':len>64?'Use 64 characters or fewer. This name has '+len+'.':''); csFormErr('');
+  CS_DIMS.forEach(([k])=>{ const n=d.scope[k].length; csErr(k,n>64?'Use 64 entries or fewer. This list has '+n+'.':''); });
+  const bad=CS_FIELDS.find(k=>!$('cs-ed-'+k+'-err').hidden); if(bad) return $('cs-ed-'+bad).focus();
+  const wide=csWidened(); if(wide&&!confirm(wide+' Save anyway?')) return;
+  const taken='Another consumer is already called “'+d.name+'”.', nameErr=msg=>{ csErr('name',msg); $('cs-ed-name').focus(); };
+  let next;
+  if(LIVE){ csBusy(true); const r=await apiCall('PATCH','/api/admin/consumers/'+encodeURIComponent(ed.id),d);
+    if(csEd!==ed) return; // deleted while saving
+    csBusy(false);
+    if(!r.ok||!r.data||!r.data.consumer){
+      if(r.status===409) return nameErr(taken);
+      if(r.status===422) return nameErr(r.data&&r.data.error||'Couldn’t save the changes. Try again.');
+      if(r.status===404){ ed.gone=true; $('cs-ed-save').disabled=true; csFormErr('This consumer no longer exists. Copy what you need, then cancel.'); return $('cs-ed-cancel').focus(); }
+      csFormErr(r.status===401?'Your session ended. Sign in again in another tab, then save.':'Couldn’t save the changes. Try again.'); return $('cs-ed-save').focus(); }
+    next=mapConsumer(r.data.consumer); }
+  else { if(CONSUMERS.some(x=>x.id!==ed.id&&x.name.toLowerCase()===d.name.toLowerCase())) return nameErr(taken);
+    next={...CONSUMERS.find(x=>x.id===ed.id),name:d.name,scope:d.scope}; }
+  const at=CONSUMERS.findIndex(x=>x.id===ed.id); if(at>=0) CONSUMERS[at]=next;
+  paintConsumers(); csClose(); toast(LIVE?'Consumer saved':'Consumer saved (demo)'); }
 /* Delete an integration (card, owner page or setup page). DELETE answers 204 (empty body) or 404. */
 async function intDelete(id,btn){ const i=INTS.find(x=>x.id===id); if(!i) return;
   const t=intTitle(i);
@@ -1666,8 +1740,12 @@ $('own-delete').onclick=e=>{ const h=location.hash.slice(1); if(h.startsWith('in
 $('su-delete').onclick=e=>{ const h=location.hash.slice(1); if(h.startsWith('setup-')) intDelete(h.slice(6),e.currentTarget); };
 $('cs-create').onclick=csCreate;
 $('cs-copy').onclick=()=>copy($('cs-token').value,'Token');
-csList().addEventListener('click',e=>{ const r=e.target.dataset.csRotate, d=e.target.dataset.csDel;
-  if(r){ csRotate(r); return; } if(d){ csDelete(d); } });
+$('cs-edit').onsubmit=csSave;
+$('cs-ed-cancel').onclick=csCancel;
+$('cs-edit').addEventListener('input',e=>{ if(!csEd) return; csErr(e.target.id.slice(6),''); if(!csEd.gone) csFormErr(''); csHints(); });
+$('cs-edit').addEventListener('keydown',e=>{ if(e.key==='Escape'&&!e.isComposing){ e.preventDefault(); csCancel(); } });
+csList().addEventListener('click',e=>{ const r=e.target.dataset.csRotate, d=e.target.dataset.csDel, ed=e.target.dataset.csEdit;
+  if(ed){ csEdit(ed); return; } if(r){ csRotate(r); return; } if(d){ csDelete(d); } });
 async function csLoad(){ if(!LIVE) return; const r=await apiCall('GET','/api/admin/consumers'); if(r.ok&&Array.isArray(r.data.consumers)){ CONSUMERS.splice(0,CONSUMERS.length,...r.data.consumers.map(mapConsumer)); paintConsumers(); } }
 
 /* ============================ settings ============================ */

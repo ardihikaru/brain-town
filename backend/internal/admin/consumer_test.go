@@ -71,6 +71,120 @@ func readStream(t *testing.T, e *env, path, token string, want int, headers ...s
 	return out
 }
 
+// openConsumerStream connects to the consumer stream and keeps it open. The channel
+// yields each data line and is closed when the server ends the stream. The
+// handler subscribes before it flushes the headers, so an event ingested after
+// openConsumerStream returns reaches this connection.
+func openConsumerStream(t *testing.T, e *env, token string) <-chan string {
+	t.Helper()
+	req, _ := http.NewRequest("GET", e.srv.URL+"/consumer/events", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { resp.Body.Close() })
+	if resp.StatusCode != 200 {
+		t.Fatalf("open stream: %d", resp.StatusCode)
+	}
+	out := make(chan string, 16)
+	go func() {
+		defer close(out)
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+				out <- data
+			}
+		}
+	}()
+	return out
+}
+
+// wantFrame reads the next frame and checks that it is the event with this id.
+func wantFrame(t *testing.T, frames <-chan string, eid string) {
+	t.Helper()
+	select {
+	case f, open := <-frames:
+		if !open {
+			t.Fatalf("the stream ended while waiting for %s", eid)
+		}
+		if !strings.Contains(f, `"`+eid+`"`) {
+			t.Fatalf("want event %s, got %s", eid, f)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatalf("no frame for %s", eid)
+	}
+}
+
+// qaStep ingests one qa.step event for a product.
+func qaStep(t *testing.T, e *env, id, token, eid, product string) {
+	t.Helper()
+	ev := `{"id":"` + eid + `","type":"qa.step","at":"2026-11-21T09:00:00Z","product":"` + product + `","org":"sismedika","run":"r1","data":{"status":"passed"}}`
+	if c, m, _ := e.do("POST", "/ingest/qa/"+id, token, ev); c != 202 {
+		t.Fatalf("ingest %s: %d %v", eid, c, m)
+	}
+}
+
+func setScope(t *testing.T, e *env, id, scope string) {
+	t.Helper()
+	if c, m, _ := e.do("PATCH", "/api/admin/consumers/"+id, "", `{"name":"gaos","scope":`+scope+`}`); c != 200 {
+		t.Fatalf("update: %d %v", c, m)
+	}
+}
+
+func TestConsumerScopeWidenedOnAnOpenStream(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	id, tok := e.integration("qa", "QA")
+	cid, ctoken := consumerToken(t, e, "gaos", `{"repos":["mine"]}`)
+	frames := openConsumerStream(t, e, ctoken)
+
+	qaStep(t, e, id, tok, "q1", "added")
+	qaStep(t, e, id, tok, "q2", "mine")
+	wantFrame(t, frames, "q2") // q1 is behind the stream now
+
+	setScope(t, e, cid, `{"repos":["mine","added"]}`)
+	qaStep(t, e, id, tok, "q3", "added")
+	wantFrame(t, frames, "q3") // and q1 is not resent
+}
+
+func TestConsumerScopeNarrowedOnAnOpenStream(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	id, tok := e.integration("qa", "QA")
+	cid, ctoken := consumerToken(t, e, "gaos", `{"repos":["mine","removed"]}`)
+	frames := openConsumerStream(t, e, ctoken)
+
+	qaStep(t, e, id, tok, "q1", "removed")
+	wantFrame(t, frames, "q1")
+
+	setScope(t, e, cid, `{"repos":["mine"]}`)
+	qaStep(t, e, id, tok, "q2", "removed")
+	qaStep(t, e, id, tok, "q3", "mine")
+	wantFrame(t, frames, "q3")
+}
+
+func TestDeletedConsumerStreamEnds(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	id, tok := e.integration("qa", "QA")
+	cid, ctoken := consumerToken(t, e, "gaos", `{}`)
+	frames := openConsumerStream(t, e, ctoken)
+
+	if c, _, _ := e.do("DELETE", "/api/admin/consumers/"+cid, "", ""); c != 200 {
+		t.Fatalf("delete: %d", c)
+	}
+	qaStep(t, e, id, tok, "q1", "mine")
+	select {
+	case f, open := <-frames:
+		if open {
+			t.Fatalf("a deleted consumer must receive nothing, got %s", f)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the stream of a deleted consumer must end")
+	}
+}
+
 func TestConsumerStreamNeedsAToken(t *testing.T) {
 	e := newEnv(t)
 	if c, _, _ := e.do("GET", "/consumer/events", "", ""); c != 401 {

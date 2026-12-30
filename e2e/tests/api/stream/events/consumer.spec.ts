@@ -1,6 +1,6 @@
 import { test, expect } from '@fixtures';
 import { expectJson, expectStatus } from '@api/core/assertions';
-import { ConsumerEventSchema, PublicEventSchema } from '@api/rest/admin/admin.schemas';
+import { ConsumerEventSchema, PublicEventSchema, UpdatedConsumerSchema } from '@api/rest/admin/admin.schemas';
 import { GithubAcceptedSchema } from '@api/rest/github/github.schemas';
 import { setupGithub } from '@api/rest/github/github.setup';
 import {
@@ -67,6 +67,47 @@ test.describe('stream · consumers', () => {
       const seen = stream.events.map((e) => (e.json as { productKey?: string })?.productKey);
       expect(seen).toContain(mine);
       expect(seen).not.toContain(theirs);
+    },
+  );
+
+  test(
+    'widening the scope by PATCH delivers the added repository on the open stream (TC-STR-101)',
+    {
+      tag: [Tag.smoke],
+    },
+    async ({ sse, apiContextFor, adminApi, cleanup, consumer }) => {
+      const { github, target } = await setupGithub({ apiContextFor, adminApi, cleanup });
+      const first = buildGithubScope();
+      const added = buildGithubScope({ org: first.org });
+      const name = uniqueId('widen');
+      const reader = await consumer({ name, scope: { repos: [first.repo] } });
+      const stream = await sse.connect('consumer', { headers: { authorization: `Bearer ${reader.token}` } });
+      const open = async (scope: typeof first) => {
+        const delivery = uniqueId('delivery');
+        await expectJson(
+          await github.send(target.ingestPath, 'pull_request', buildPullRequestEvent(scope, 'opened'), {
+            secret: target.secret,
+            delivery,
+          }),
+          GithubAcceptedSchema,
+          202,
+        );
+        return `gh-${delivery}`;
+      };
+
+      // The hub delivers in order: once the in-scope event is here, the one before it has been filtered out.
+      const before = await open(added);
+      const inScope = await open(first);
+      await stream.waitForJson(ConsumerEventSchema, (e) => e.payload.id === inScope);
+      await expectJson(
+        await adminApi.updateConsumer(reader.id, { name, scope: { repos: [first.repo, added.repo] } }),
+        UpdatedConsumerSchema,
+      );
+      const after = await open(added);
+
+      const body = await stream.waitForJson(ConsumerEventSchema, (e) => e.payload.id === after);
+      expect(body.productKey).toBe(added.repo);
+      expect(stream.events.map((e) => (e.json as { payload?: { id?: string } }).payload?.id)).not.toContain(before);
     },
   );
 
