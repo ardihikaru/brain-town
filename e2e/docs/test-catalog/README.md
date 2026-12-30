@@ -18,10 +18,10 @@ counts as automated: it passes while the bug exists and turns red when the bug i
 | [Ingest (ingest)](ingest.md)                                  |    71 |  37 |  34 |        71 |       0 |       0 |           0 |    0 |        100% |
 | [mfardiansyah.id integration (integrations)](integrations.md) |   109 |  51 |  58 |       106 |       0 |       0 |           3 |    0 |         97% |
 | [Served pages (pages)](pages.md)                              |    14 |  12 |   2 |        14 |       0 |       0 |           0 |    0 |        100% |
-| [Event streams (stream)](stream.md)                           |    40 |  33 |   7 |        39 |       0 |       0 |           0 |    1 |         98% |
-| [Back-office (web)](web-backoffice.md)                        |    77 |  64 |  13 |        77 |       0 |       0 |           0 |    0 |        100% |
+| [Event streams (stream)](stream.md)                           |    41 |  34 |   7 |        40 |       0 |       0 |           0 |    1 |         98% |
+| [Back-office (web)](web-backoffice.md)                        |    81 |  65 |  16 |        81 |       0 |       0 |           0 |    0 |        100% |
 | [Town (web)](web-town.md)                                     |    56 |  52 |   4 |        56 |       0 |       0 |           0 |    0 |        100% |
-| **Total**                                                     |   424 | 280 | 144 |       417 |       0 |       1 |           4 |    2 |         98% |
+| **Total**                                                     |   429 | 282 | 147 |       422 |       0 |       1 |           4 |    2 |         98% |
 
 <!-- coverage:end -->
 

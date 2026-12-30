@@ -17,6 +17,7 @@
 - **US-BO-11** — As the admin I want a Code hosting section with a GitLab add form, a setup guide dialog and a setup page so that I can connect GitLab project webhooks without guessing.
 - **US-BO-12** — As the admin I want to delete an integration from its card, owner page or setup page, after a confirm, so that a retired sender stops working at once.
 - **US-BO-13** — As the admin I want to add the AI Company integration and copy its three service env blocks from the setup page.
+- **US-BO-14** — As the admin I want to edit a consumer's name and scope in the page so that a reader's access changes without a new token.
 
 ## Test cases
 
@@ -103,3 +104,7 @@ One row per test case. `Done` is ☑ exactly when Status is `automated`. Scenari
 | ☑ | TC-BO-113 | US-BO-12 | Given a GitHub owner with a working webhook, when Delete is confirmed on its owner page, then the confirm mentions the webhook URL and secret and 401, the page ends on #integrations, the owner card is gone and a signed delivery gets 401 | + | E2E | P1 | automated | `tests/web/backoffice/integration-delete.spec.ts` |
 | ☑ | TC-BO-120 | US-BO-13 | Given the add card, when AI Company is pressed, then an ai integration is created and its setup page shows the env block of each of the three services without the token, the curl example and the 401 row marked not sent | + | E2E | P0 | automated | `tests/web/backoffice/ai-company.spec.ts` |
 | ☑ | TC-BO-121 | US-BO-13 | Given an ai integration, when Integrations opens, then its card shows the services it is shared by | + | E2E | P1 | automated | `tests/web/backoffice/ai-company.spec.ts` |
+| ☑ | TC-BO-130 | US-BO-14 | Given a consumer scoped to one repository, when a second repository is added and saved, then the row shows both and the API has both with the token hint unchanged | + | E2E | P0 | automated | `tests/web/backoffice/consumer-edit.spec.ts` |
+| ☑ | TC-BO-131 | US-BO-14 | Given a consumer scoped to a repository, when Repositories is cleared and the save confirm is dismissed, then the form and the confirm warn that access widens, no request is sent and the scope is unchanged | - | E2E | P1 | automated | `tests/web/backoffice/consumer-edit.spec.ts` |
+| ☑ | TC-BO-132 | US-BO-14 | Given two consumers, when one is renamed to the other's name, then the name field shows the duplicate error, keeps the typed text and nothing changes | - | E2E | P1 | automated | `tests/web/backoffice/consumer-edit.spec.ts` |
+| ☑ | TC-BO-133 | US-BO-14 | Given a changed edit form, when Cancel is pressed, then it asks before discarding: dismissing keeps the text, accepting closes the form and no request is sent | - | E2E | P1 | automated | `tests/web/backoffice/consumer-edit.spec.ts` |
