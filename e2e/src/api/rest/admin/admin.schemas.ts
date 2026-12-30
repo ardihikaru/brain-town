@@ -164,6 +164,10 @@ export type Consumer = z.infer<typeof ConsumerSchema>;
 
 export const ConsumerListSchema = z.array(ConsumerSchema);
 
+/** `GET` wraps the list, `PATCH` wraps the saved record. */
+export const ConsumerListResponseSchema = z.object({ consumers: ConsumerListSchema }).strict();
+export const UpdatedConsumerSchema = z.object({ consumer: ConsumerSchema }).strict();
+
 export const CreatedConsumerSchema = z.object({ consumer: ConsumerSchema, token: z.string() }).strict();
 
 export const CONSUMER_TOKEN_PATTERN = /^bt_c_[0-9a-f]{48}$/;

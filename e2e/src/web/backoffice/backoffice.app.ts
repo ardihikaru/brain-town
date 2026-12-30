@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { CodeHosting } from './pages/code-hosting.component';
+import { ConsumersPage } from './pages/consumers.page';
 import { DashboardPage } from './pages/dashboard.page';
 import { EventsPage } from './pages/events.page';
 import { GithubSetupPage } from './pages/github-setup.page';
@@ -26,6 +27,7 @@ export class BackofficeApp {
   readonly owner: OwnerPage;
   readonly products: ProductsPage;
   readonly settings: SettingsPage;
+  readonly consumers: ConsumersPage;
 
   constructor(readonly page: Page) {
     this.login = new LoginPage(page);
@@ -40,5 +42,6 @@ export class BackofficeApp {
     this.owner = new OwnerPage(page);
     this.products = new ProductsPage(page);
     this.settings = new SettingsPage(page);
+    this.consumers = new ConsumersPage(page);
   }
 }
