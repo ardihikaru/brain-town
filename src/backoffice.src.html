@@ -161,7 +161,7 @@ tr.empty td span{font-size:12px}
 #cs-ed-err,.cs-ed-bad{color:var(--bad)}
 #cs-edit h2,#cs-body td{overflow-wrap:anywhere}
 @media (pointer:coarse){#cs-edit textarea{font-size:16px}}
-@media (max-width:760px){#cs-body td.lead,#cs-body td[data-l=Scope],#cs-body td[data-l=Actions]{grid-column:1/-1}}
+@media (max-width:760px){#cs-body td.lead,#cs-body td[data-l=Scope],#cs-body td[data-l=Actions]{grid-column:1/-1} #cs-edit{scroll-margin-top:72px}}
 
 /* ---------- drawer + toast ---------- */
 #drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--panel);border-left:1px solid var(--ink);box-shadow:-6px 0 0 rgba(31,43,58,.08);padding:18px;display:flex;flex-direction:column;gap:12px;transform:translateX(105%);transition:transform .28s ease;z-index:10;overflow:auto}
@@ -1664,7 +1664,7 @@ async function csRotate(id){ if(!LIVE){ toast('Token rotation needs the back-off
 async function csDelete(id){ const c=CONSUMERS.find(x=>x.id===id); if(!c) return;
   if(!confirm('Delete “'+c.name+'”? Its token stops working at once.')) return;
   if(LIVE){ const r=await apiCall('DELETE','/api/admin/consumers/'+encodeURIComponent(id)); if(!r.ok){ toast(r.data&&r.data.error||'Could not delete the consumer'); return; } }
-  CONSUMERS.splice(CONSUMERS.indexOf(c),1); paintConsumers(); if(csEd&&csEd.id===id) csClose(false); toast('Consumer deleted'); }
+  const at=CONSUMERS.findIndex(x=>x.id===id); if(at>=0) CONSUMERS.splice(at,1); paintConsumers(); if(csEd&&csEd.id===id) csClose(false); toast('Consumer deleted'); }
 /* Edit a consumer. The form sits outside the table, so a repaint of the list never touches the draft. */
 let csEd=null; // {id, base:{name,scope}, busy, gone}
 const CS_DIMS=[['repos','repository'],['owners','owner'],['types','event type'],['kinds','kind']], CS_FIELDS=['name',...CS_DIMS.map(d=>d[0])];
@@ -1679,7 +1679,7 @@ function csWidened(){ const now=csRead().scope, w=CS_DIMS.filter(([k])=>csEd.bas
 function csHints(){ const now=csRead().scope;
   for(const [k,noun] of CS_DIMS){ const p=$('cs-ed-'+k+'-hint'), n=now[k].length; p.textContent=n?n+' of 64 · one per line'+(k==='repos'?', without the owner':''):'Empty: matches every '+noun; p.className='small '+(n?'muted':'ev-miss'); }
   const w=csWidened(); if($('cs-ed-warn').textContent!==w) $('cs-ed-warn').textContent=w; }
-function csBusy(on){ csEd.busy=on; const s=$('cs-ed-save'); s.disabled=on||csEd.gone; s.toggleAttribute('aria-busy',on); s.textContent=on?'Saving…':'Save changes';
+function csBusy(on){ csEd.busy=on; const s=$('cs-ed-save'); s.disabled=on||csEd.gone; on?s.setAttribute('aria-busy','true'):s.removeAttribute('aria-busy'); s.textContent=on?'Saving…':'Save changes';
   $('cs-ed-cancel').disabled=on; CS_FIELDS.forEach(k=>$('cs-ed-'+k).readOnly=on); }
 function csShow(){ $('cs-edit').scrollIntoView({block:'start',behavior:'instant'}); $('cs-ed-name').focus({preventScroll:true}); }
 function csEdit(id){ if(csEd){ if(csEd.id===id) return csShow(); if(csEd.busy||!csDiscard()) return; }
@@ -1742,7 +1742,7 @@ $('cs-create').onclick=csCreate;
 $('cs-copy').onclick=()=>copy($('cs-token').value,'Token');
 $('cs-edit').onsubmit=csSave;
 $('cs-ed-cancel').onclick=csCancel;
-$('cs-edit').addEventListener('input',e=>{ if(!csEd) return; csErr(e.target.id.slice(6),''); csFormErr(''); csHints(); });
+$('cs-edit').addEventListener('input',e=>{ if(!csEd) return; csErr(e.target.id.slice(6),''); if(!csEd.gone) csFormErr(''); csHints(); });
 $('cs-edit').addEventListener('keydown',e=>{ if(e.key==='Escape'&&!e.isComposing){ e.preventDefault(); csCancel(); } });
 csList().addEventListener('click',e=>{ const r=e.target.dataset.csRotate, d=e.target.dataset.csDel, ed=e.target.dataset.csEdit;
   if(ed){ csEdit(ed); return; } if(r){ csRotate(r); return; } if(d){ csDelete(d); } });
